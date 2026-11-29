@@ -1,5 +1,6 @@
 // Background handwriting recognition: a page queue processed one page at a time in a worker thread.
 // Results are stored per page + model + page content hash, so only new/changed pages get recognized.
+import { log } from '../log';
 import { existsSync } from 'node:fs';
 import { cpus } from 'node:os';
 import path from 'node:path';
@@ -192,7 +193,9 @@ export class OcrService {
       ];
       const { text, lines } = assembleText(recognized, seg.textHeight, view);
       save('ok', text, lines, null);
+      log.debug('ocr', `Page ${det.page.idx + 1}: ${seg.lines.length} line${seg.lines.length === 1 ? '' : 's'} in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
     } catch (e) {
+      log.warn('ocr', `Page ${det.page.idx + 1} of ${nb.slice(0, 8)}: ${(e as Error).message}`);
       save('error', '', [], (e as Error).message);
     }
   }

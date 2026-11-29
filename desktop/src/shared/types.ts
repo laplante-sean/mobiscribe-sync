@@ -334,6 +334,18 @@ export interface SearchResults {
 /** URL for a stored file (e.g. a page preview PNG), served by the app's local msync: protocol. */
 export const blobUrl = (sha256: string): string => `msync://blob/${sha256}`;
 
+// ---------------------------------------------------------------- log
+
+export type LogLevel = 'debug' | 'info' | 'warn' | 'error';
+
+export interface LogEntry {
+  id: number;
+  t: number; // ms
+  level: LogLevel;
+  scope: string; // "sync", "usb", "ocr", "device", …
+  msg: string;
+}
+
 /** The API exposed on `window.msync` by the preload script. */
 export interface MsyncApi {
   getAppInfo(): Promise<AppInfo>;
@@ -377,6 +389,12 @@ export interface MsyncApi {
   cancelSync(): Promise<void>;
   getSyncProgress(): Promise<SyncProgress>;
   onSyncProgress(cb: (p: SyncProgress) => void): () => void;
+  getLog(): Promise<LogEntry[]>;
+  /** New log entries, in batches. */
+  onLog(cb: (entries: LogEntry[]) => void): () => void;
+  clearLog(): Promise<void>;
+  copyLog(): Promise<void>;
+  revealLogFile(): Promise<void>;
 }
 
 export const IPC = {
@@ -415,4 +433,9 @@ export const IPC = {
   syncCancel: 'sync:cancel',
   syncGet: 'sync:get',
   syncProgress: 'sync:progress', // main -> renderer event
+  logGet: 'log:get',
+  logEntries: 'log:entries', // main -> renderer event
+  logClear: 'log:clear',
+  logCopy: 'log:copy',
+  logReveal: 'log:reveal',
 } as const;

@@ -16,6 +16,7 @@ import { SearchIndex } from './search';
 import { InboxWatcher } from './inbox';
 import { UsbStorageWatcher } from './usb-watcher';
 import { IssueService } from './issue';
+import { captureConsole, formatEntry, log } from './log';
 import { sanitizeDestinations, sanitizeIssueFolders } from './settings';
 import { sanitizeExportPrefs } from './settings';
 import { IPC, type AppInfo, type ExportRequest, type IssueDraftRequest, type IssueOpenRequest, type ExportResult, type Settings, type ThemeSetting } from '../shared/types';
@@ -31,6 +32,8 @@ const AUDIT_MS = Number(process.env.MSYNC_AUDIT_MS ?? 6000);
 const SCREENSHOT = process.env.MSYNC_SCREENSHOT ?? null;
 if (process.env.MSYNC_USER_DATA) app.setPath('userData', process.env.MSYNC_USER_DATA);
 
+captureConsole();
+log.setDir(path.join(app.getPath('userData'), 'logs'));
 applyCommandLineLockdown(app, DEV_ORIGIN);
 // Our local file protocol (library blobs). Must be registered before 'ready'.
 protocol.registerSchemesAsPrivileged([{ scheme: 'msync', privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
@@ -210,10 +213,13 @@ async function runExport(raw: ExportRequest): Promise<ExportResult> {
     }
     if (!target) return { ok: false, cancelled: true, paths: [] };
     settings.set({ exportPrefs: prefs, exportDir: req.format === 'png' ? target : path.dirname(target) });
+    log.info('export', `Exporting ${baseName} as ${req.format.toUpperCase()} to ${target}`);
     const res = await exporter.run(req, { path: target }, (p) => win?.webContents.send(IPC.exportProgress, p));
+    log.add(res.ok ? 'info' : 'error', 'export', res.ok ? `Wrote ${res.paths.length} file${res.paths.length === 1 ? '' : 's'}` : `Export failed: ${res.error}`);
     for (const p of res.paths) exportedPaths.add(p);
     return res;
   } catch (e) {
+    log.error('export', `Export failed: ${(e as Error).message}`);
     return { ok: false, error: (e as Error).message, paths: [] };
   }
 }
@@ -262,8 +268,8 @@ function registerIpc(): void {
     textSource: r?.textSource === 'app' || r?.textSource === 'device' ? r.textSource : settings.get().textSource,
   });
   ipcMain.handle(IPC.issueDraft, (_e, r: Partial<IssueDraftRequest>) => issues.draft(draftReq(r), (p) => win?.webContents.send(IPC.exportProgress, p)));
-  ipcMain.handle(IPC.issueOpen, (_e, r: Partial<IssueOpenRequest>) =>
-    issues.open({
+  ipcMain.handle(IPC.issueOpen, async (_e, r: Partial<IssueOpenRequest>) => {
+    const res = await issues.open({
       ...draftReq(r),
       destinationId: String(r?.destinationId ?? ''),
       title: String(r?.title ?? ''),
@@ -271,8 +277,12 @@ function registerIpc(): void {
       image: r?.image === true,
       background: r?.background === true,
       rememberFolder: r?.rememberFolder === true,
-    }),
-  );
+    });
+    const dest = settings.get().issueDestinations.find((d) => d.id === r?.destinationId);
+    if (res.ok) log.info('issue', `Opened a new ${dest?.host ?? ''} issue for ${dest?.project ?? '?'} in the browser${res.image ? ' (page picture on the clipboard)' : ''}`);
+    else log.warn('issue', res.error ?? 'Could not open the issue page');
+    return res;
+  });
   ipcMain.handle(IPC.issueCopyText, (_e, t: unknown) => issues.copyText(typeof t === 'string' ? t : ''));
   ipcMain.handle(IPC.issueCopyImage, async (_e, r: Partial<IssueDraftRequest> & { background?: unknown; page?: unknown }) => {
     try {
@@ -349,12 +359,38 @@ function registerIpc(): void {
   ipcMain.handle(IPC.syncGet, () => sync.state);
 
   devices.onChange((s) => win?.webContents.send(IPC.deviceStatus, s));
+  // Log device / OCR transitions (not every poll).
+  let lastDevice = '';
+  devices.onChange((s) => {
+    const key = `${s.state}|${s.serial ?? ''}|${s.locked ? 1 : 0}`;
+    if (key === lastDevice) return;
+    lastDevice = key;
+    const msg =
+      s.state === 'connected'
+        ? `${s.model ?? 'Tablet'} connected over USB (adb)${s.serial ? `, ${s.serial}` : ''}${s.batteryPercent !== undefined ? `, battery ${s.batteryPercent}%` : ''}${s.locked ? ', locked' : ''}`
+        : { 'no-device': 'No tablet connected over adb', unauthorized: 'Tablet connected, but USB debugging is not allowed yet', offline: 'Tablet is offline', multiple: 'More than one Android device is connected', 'adb-missing': `adb not found${s.error ? `: ${s.error}` : ''}` }[s.state];
+    log.add(s.state === 'connected' || s.state === 'no-device' ? 'info' : 'warn', 'device', msg);
+  });
+  let ocrWasRunning = false;
+  ocr.onStatus((s) => {
+    if (s.running && !ocrWasRunning) log.info('ocr', `Recognizing handwriting on ${s.total} page${s.total === 1 ? '' : 's'}…`);
+    if (!s.running && ocrWasRunning) log.info('ocr', `Handwriting recognition finished (${s.done}/${s.total})`);
+    ocrWasRunning = s.running;
+  });
+  log.onEntries((e) => win?.webContents.send(IPC.logEntries, e));
+  ipcMain.handle(IPC.logGet, () => log.entries());
+  ipcMain.handle(IPC.logClear, () => log.clear());
+  ipcMain.handle(IPC.logCopy, () => clipboard.writeText(log.entries().map(formatEntry).join('\n')));
+  ipcMain.handle(IPC.logReveal, () => {
+    if (log.filePath) shell.showItemInFolder(log.filePath);
+  });
   audit.onChange((s) => win?.webContents.send(IPC.netAudit, s));
   sync.onProgress((p) => win?.webContents.send(IPC.syncProgress, p));
   sync.onLibraryChanged(() => win?.webContents.send(IPC.libraryChanged));
 }
 
 app.whenReady().then(() => {
+  log.info('app', `MobiScribe Sync ${app.getVersion()} started (${process.platform}/${process.arch}, Electron ${process.versions.electron})`);
   installSessionLockdown(session.defaultSession, DEV_ORIGIN, audit);
   registerLocalProtocol();
   registerIpc();

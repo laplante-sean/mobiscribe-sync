@@ -1,6 +1,6 @@
 // Sandboxed preload: the only bridge between the UI and Node/Electron. Expose narrow, typed calls.
 import { contextBridge, ipcRenderer } from 'electron';
-import { IPC, type MsyncApi, type DeviceStatus, type NetAuditSnapshot, type SyncProgress, type ExportProgress, type OcrStatus, type UsbStorageStatus } from '../shared/types';
+import { IPC, type MsyncApi, type DeviceStatus, type NetAuditSnapshot, type SyncProgress, type ExportProgress, type OcrStatus, type UsbStorageStatus, type LogEntry } from '../shared/types';
 
 function subscribe<T>(channel: string, cb: (v: T) => void): () => void {
   const h = (_e: Electron.IpcRendererEvent, v: T): void => cb(v);
@@ -44,6 +44,11 @@ const api: MsyncApi = {
   cancelSync: () => ipcRenderer.invoke(IPC.syncCancel),
   getSyncProgress: () => ipcRenderer.invoke(IPC.syncGet),
   onSyncProgress: (cb) => subscribe<SyncProgress>(IPC.syncProgress, cb),
+  getLog: () => ipcRenderer.invoke(IPC.logGet),
+  onLog: (cb) => subscribe<LogEntry[]>(IPC.logEntries, cb),
+  clearLog: () => ipcRenderer.invoke(IPC.logClear),
+  copyLog: () => ipcRenderer.invoke(IPC.logCopy),
+  revealLogFile: () => ipcRenderer.invoke(IPC.logReveal),
 };
 
 contextBridge.exposeInMainWorld('msync', api);

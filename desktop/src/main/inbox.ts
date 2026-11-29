@@ -5,6 +5,7 @@ import path from 'node:path';
 import type { Library } from './library/library';
 import type { SyncService } from './sync';
 import { isBundle, isNoteFile } from './import';
+import { log } from './log';
 
 const RESCAN_MS = 10_000;
 const SETTLE_MS = 2_000; // a file must keep the same size this long (transfer finished)
@@ -89,6 +90,7 @@ export class InboxWatcher {
       if (ready.length) setTimeout(() => this.kick(), 5000); // a sync is running: try again shortly
       return;
     }
+    log.info('inbox', `New in the Bluetooth inbox: ${ready.map((r) => path.basename(r.file)).join(', ')}`);
     try {
       await this.sync.importFrom(
         ready.map((r) => r.file),

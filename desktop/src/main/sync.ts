@@ -7,9 +7,11 @@ import type { Library } from './library/library';
 import { abToTar, readTar } from './nnote/ab';
 import type { SyncProgress, SyncSource } from '../shared/types';
 import { loadNoteSources } from './import';
+import { log } from './log';
 
 export class SyncService {
   private progress: SyncProgress = { stage: 'idle', message: '' };
+  private lastLogged: { stage?: string; message?: string } = {};
   private abort: AbortController | null = null;
   private listeners = new Set<(p: SyncProgress) => void>();
   private libListeners = new Set<() => void>();
@@ -56,6 +58,7 @@ export class SyncService {
     this.abort = new AbortController();
     const startedAt = Date.now();
     const from = label ? ` from ${label}` : '';
+    log.info('import', `Import (${source}) from ${paths.length === 1 ? paths[0] : `${paths.length} paths: ${paths.join(', ')}`}`);
     this.progress = { stage: 'indexing', message: `Looking for notebooks${from}…`, startedAt };
     this.emit({ stage: 'indexing', message: `Looking for notebooks${from}…` });
     let runId: number | null = null;
@@ -66,6 +69,7 @@ export class SyncService {
         this.emit({ stage: 'error', message: 'No nNote notebook files (.note / .msync) were found there.' });
         return 0;
       }
+      for (const n of notes) log.debug('import', `Found ${n.label ?? n.folderPath} (${(n.data.length / 1024).toFixed(0)} KB)`);
       this.emit({ stage: 'indexing', message: `Importing ${notes.length} notebook${notes.length === 1 ? '' : 's'}${from}…` });
       await new Promise((r) => setImmediate(r));
       runId = this.library.beginRun({ model: label ?? (source === 'sdcard' ? 'SD card / folder' : source === 'usbstorage' ? 'USB storage' : 'Bluetooth') }, source);
@@ -84,6 +88,11 @@ export class SyncService {
   }
 
   private emit(p: Partial<SyncProgress> & Pick<SyncProgress, 'stage' | 'message'>): void {
+    // Log stage/message changes (not every byte count).
+    if (p.stage !== this.lastLogged.stage || p.message !== this.lastLogged.message) {
+      this.lastLogged = { stage: p.stage, message: p.message };
+      log.add(p.stage === 'error' ? 'error' : p.stage === 'cancelled' ? 'warn' : 'info', 'sync', p.message);
+    }
     this.progress = { startedAt: this.progress.startedAt, ...p };
     for (const l of this.listeners) l(this.progress);
   }
@@ -94,6 +103,7 @@ export class SyncService {
     this.emit({ stage: 'preparing', message: 'Checking the tablet…' });
     const status = await this.devices.refresh();
     const adb = this.devices.adb;
+    log.debug('sync', `Device: ${status.state}${status.model ? ` · ${status.model} (${status.serial})` : ''}${status.locked ? ' · locked' : ''} · adb ${status.adbPath ?? 'not found'}`);
     if (status.state !== 'connected' || !adb) {
       this.emit({ stage: 'error', message: status.state === 'unauthorized' ? 'Allow USB debugging on the tablet first.' : 'No tablet connected.' });
       return;
@@ -116,7 +126,10 @@ export class SyncService {
       await new Promise((r) => setImmediate(r)); // let the UI paint the stage change
       const buf = readFileSync(abFile);
       const entries = readTar(abToTar(buf).tar);
+      log.debug('sync', `Backup: ${(buf.length / 1024 / 1024).toFixed(1)} MB, ${entries.length} files`);
+      const t0 = Date.now();
       const { run } = this.library.ingest(runId, entries, buf.length);
+      log.debug('sync', `Indexed in ${((Date.now() - t0) / 1000).toFixed(1)} s; whole sync ${((Date.now() - startedAt) / 1000).toFixed(1)} s`);
       // Keep the most recent raw backup for troubleshooting; snapshots live in the blob store.
       renameSync(abFile, path.join(this.library.root, 'last-backup.ab'));
       this.emit({ stage: 'done', message: summarize(run), run });

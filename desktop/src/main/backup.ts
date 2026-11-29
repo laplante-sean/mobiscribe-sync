@@ -4,6 +4,7 @@
 import { statSync } from 'node:fs';
 import type { Adb } from './adb';
 import { NNOTE_PKG } from './adb';
+import { log } from './log';
 
 const CONFIRM_PKG = 'com.android.backupconfirm';
 const ALLOW_ID = `${CONFIRM_PKG}:id/button_allow`;
@@ -47,9 +48,12 @@ export async function runBackup(adb: Adb, destFile: string, hooks: BackupHooks):
   await adb.shell('input keyevent KEYCODE_WAKEUP');
   await sleep(400, signal);
   const win = await adb.shell('dumpsys window | grep -m1 isKeyguardShowing');
+  log.debug('sync', `Keyguard: ${/isKeyguardShowing=true/.test(win) ? 'showing (locked)' : 'not showing'}`);
   if (/isKeyguardShowing=true/.test(win)) throw new BackupError('The tablet is locked. Unlock it and try again.');
 
-  const proc = adb.spawn(['backup', '-noapk', '-f', await adb.toAdbPath(destFile), NNOTE_PKG]);
+  const target = await adb.toAdbPath(destFile);
+  log.debug('sync', `adb backup -noapk -f ${target} ${NNOTE_PKG}`);
+  const proc = adb.spawn(['backup', '-noapk', '-f', target, NNOTE_PKG]);
   let exited = false;
   let output = '';
   proc.stdout?.on('data', (d: Buffer) => (output += d.toString()));
@@ -69,13 +73,16 @@ export async function runBackup(adb: Adb, destFile: string, hooks: BackupHooks):
       xml = await dumpUi(adb);
       if (xml.includes(CONFIRM_PKG)) break;
     }
+    if (xml.includes(CONFIRM_PKG)) log.debug('sync', 'Backup confirmation screen is showing');
     if (!xml.includes(CONFIRM_PKG)) throw new BackupError(exited ? `adb backup ended early: ${output.trim()}` : 'The backup confirmation screen never appeared.');
 
     // 2) Move focus to "Back up my data" and press Enter. Only press Enter when it's focused,
     //    so we can never hit "Do not back up".
     let confirmed = false;
     for (let i = 0; i < 8; i++) {
+      log.debug('sync', `Focused: ${focusedId(xml) ?? 'nothing'}`);
       if (focusedId(xml) === ALLOW_ID) {
+        log.debug('sync', 'Pressing Enter on "Back up my data"');
         await adb.shell('input keyevent KEYCODE_ENTER');
         confirmed = true;
         break;
@@ -99,6 +106,7 @@ export async function runBackup(adb: Adb, destFile: string, hooks: BackupHooks):
       if (Date.now() - started > 15 * 60 * 1000) throw new BackupError('The backup took longer than 15 minutes.');
     }
     const code = await done;
+    log.debug('sync', `adb backup exited with ${code}${output.trim() ? `: ${output.trim()}` : ''}`);
     if (code !== 0) throw new BackupError(`adb backup failed (exit ${code}): ${output.trim()}`);
     hooks.onBytes(statSync(destFile).size);
   } catch (e) {

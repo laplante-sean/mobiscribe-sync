@@ -108,6 +108,14 @@ CI builds it and checks that the APK requests no permissions. The app lets the u
 (Storage Access Framework). It bundles the `.note` files into a `.msync` file (a tar of `nNote/<folder>/<title>.note`)
 and hands it to Android's Bluetooth sharing.
 
+## Log
+
+`src/main/log.ts` is the app log: `log.info/debug/warn/error(scope, msg)`. Entries are batched every 150 ms to the renderer
+(`IPC.logEntries`) and to `<userData>/logs/msync.log`, which rotates to `msync.log.1` past 2 MB. The last 3,000 entries stay in memory.
+`console.warn`/`console.error` in the main process are mirrored into it. Scopes in use: `app`, `device`, `sync`, `import`, `usb`,
+`inbox`, `ocr`, `export`, `issue`. Debug entries (adb steps, timings, files found) show when **Details** is ticked in the
+Log panel. The footer's **Log** and **History** buttons open `BottomDrawer.tsx`, a resizable panel that slides up from the bottom.
+
 ## Releases
 
 Push a tag such as `v0.2.0`. `.github/workflows/release.yml` builds the APK (Linux) and the Windows installer and zip

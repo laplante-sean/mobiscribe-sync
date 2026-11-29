@@ -35,6 +35,7 @@ or with an **SD card** ([four ways to sync](#2-pick-a-way-to-sync)).
 | **Library** | Folders, covers, page grid, bookmarks, notemarks, and the tablet's trash. |
 | **Viewer** | Vector rendering from the pen data, zoom and pan, page backgrounds, layers, clickable links. Light and dark themes (follows your system). |
 | **Handwriting text** | The MobiScribe's own conversion **and** this app's offline OCR, side by side. |
+| **Log & history** | A live log (footer → **Log**) shows each step of a sync or import as it happens; **History** lists every sync. Also saved to `%APPDATA%\MobiScribe Sync\logs\msync.log`. |
 | **Search** | Full text across both transcriptions, titles, folders and memos (Ctrl+K). |
 | **Export** | Vector PDF (tablet size, Letter or A4; optionally searchable), PNG (1–3×), Markdown, Word. |
 | **Issues** | Turn pages into a [GitHub, GitLab or Gitea issue](#send-notes-to-github-gitlab-or-gitea): text filled in, page picture ready to paste. Each folder can have its own default repository. |

@@ -5,18 +5,19 @@ import { TopBar } from './components/TopBar';
 import { SyncBar } from './components/SyncBar';
 import { filterNotebooks, NotebookGrid, Sidebar, type FolderFilter } from './components/LibraryView';
 import { NotebookView } from './components/NotebookView';
-import { HistoryPanel, SettingsPanel } from './components/Panels';
+import { SettingsPanel } from './components/Panels';
+import { BottomDrawer, type DrawerTab } from './components/BottomDrawer';
 import { SearchView } from './components/SearchView';
 import { ImportDialog } from './components/ImportDialog';
-
-type Panel = 'settings' | 'history' | null;
 
 export function App(): React.JSX.Element {
   const device = useDeviceStatus();
   const progress = useSyncProgress();
   const usb = useUsbStorage();
   const [lib] = useLibrary();
-  const [panel, setPanel] = useState<Panel>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [drawer, setDrawer] = useState<DrawerTab | null>(null);
+  const toggleDrawer = (t: DrawerTab): void => setDrawer((cur) => (cur === t ? null : t));
   const [importing, setImporting] = useState(false);
   const [filter, setFilter] = useState<FolderFilter>({ kind: 'all' });
   const [open, setOpen] = useState<{ uuid: string; page?: number; highlight?: string; fromSearch?: boolean } | null>(null);
@@ -28,7 +29,7 @@ export function App(): React.JSX.Element {
   const searchSeq = useRef(0);
 
   useEffect(() => {
-    if (device?.state === 'adb-missing') setPanel('settings');
+    if (device?.state === 'adb-missing') setSettingsOpen(true);
   }, [device?.state]);
 
   // Debounced search; results replace the library view while the box has text.
@@ -77,7 +78,7 @@ export function App(): React.JSX.Element {
       <TopBar
         device={device}
         progress={progress}
-        onSettings={() => setPanel((p) => (p === 'settings' ? null : 'settings'))}
+        onSettings={() => setSettingsOpen((v) => !v)}
         onImport={() => setImporting(true)}
         usb={usb}
         query={query}
@@ -98,8 +99,6 @@ export function App(): React.JSX.Element {
           />
         )}
         <main className="content">
-          {panel === 'settings' && <SettingsPanel device={device} onClose={() => setPanel(null)} />}
-          {panel === 'history' && <HistoryPanel onClose={() => setPanel(null)} />}
           {!lib ? null : !hasNotebooks ? (
             <EmptyState device={device} />
           ) : showResults ? (
@@ -119,7 +118,11 @@ export function App(): React.JSX.Element {
         </main>
       </div>
       {importing && <ImportDialog onClose={() => setImporting(false)} />}
-      <Footer lastRun={lib?.lastRun?.finishedAt ?? null} onHistory={() => setPanel((p) => (p === 'history' ? null : 'history'))} />
+      {settingsOpen && <SettingsPanel device={device} onClose={() => setSettingsOpen(false)} />}
+      <div className="dock">
+        <BottomDrawer tab={drawer} onTab={setDrawer} onClose={() => setDrawer(null)} />
+        <Footer lastRun={lib?.lastRun?.finishedAt ?? null} drawer={drawer} onToggle={toggleDrawer} />
+      </div>
     </div>
   );
 }
@@ -173,10 +176,23 @@ function DeviceHelp({ device }: { device: DeviceStatus | null }): React.JSX.Elem
   return <p className="tip">{tips[device.state]}</p>;
 }
 
-function Footer({ lastRun, onHistory }: { lastRun: number | null; onHistory: () => void }): React.JSX.Element {
+function Footer({ lastRun, drawer, onToggle }: { lastRun: number | null; drawer: DrawerTab | null; onToggle: (t: DrawerTab) => void }): React.JSX.Element {
   const [info, setInfo] = useState<AppInfo | null>(null);
   const [ocr, setOcr] = useState<OcrStatus | null>(null);
   const [, tick] = useState(0);
+  // Problems logged while the log is closed show as a badge on the Log button.
+  const [unseen, setUnseen] = useState(0);
+  const logOpen = drawer === 'log';
+  useEffect(() => {
+    if (logOpen) {
+      setUnseen(0);
+      return;
+    }
+    return window.msync.onLog((b) => {
+      const n = b.filter((e) => e.level === 'error' || e.level === 'warn').length;
+      if (n) setUnseen((u) => u + n);
+    });
+  }, [logOpen]);
   useEffect(() => {
     void window.msync.getAppInfo().then(setInfo);
     void window.msync.getOcrStatus().then(setOcr);
@@ -190,10 +206,16 @@ function Footer({ lastRun, onHistory }: { lastRun: number | null; onHistory: () 
   return (
     <footer className="footer">
       <span>
-        Last sync: {fmtAgo(lastRun)} ·{' '}
-        <button className="link small" onClick={onHistory}>
+        <button className={`foot-btn ${drawer === 'log' ? 'on' : ''}`} onClick={() => onToggle('log')} data-testid="toggle-log" aria-pressed={drawer === 'log'}>
+          <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden>
+            <path d="M2 3h8M2 6h8M2 9h5" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+          </svg>
+          Log{unseen > 0 && <span className="foot-badge" title={`${unseen} warning(s) or error(s)`}>{unseen > 99 ? '99+' : unseen}</span>}
+        </button>
+        <button className={`foot-btn ${drawer === 'history' ? 'on' : ''}`} onClick={() => onToggle('history')} data-testid="toggle-history" aria-pressed={drawer === 'history'}>
           History
         </button>
+        <span className="foot-sep">Last sync: {fmtAgo(lastRun)}</span>
         {ocr?.running && (
           <span className="footer-ocr">
             {' '}
