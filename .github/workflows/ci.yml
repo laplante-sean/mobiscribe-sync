@@ -38,6 +38,16 @@ jobs:
       - name: Electron system libraries
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends xvfb libgbm1 libnss3 libasound2t64 libgtk-3-0
 
+      # Ubuntu 24.04 runners block unprivileged user namespaces (AppArmor), so Chromium falls back to its setuid
+      # sandbox helper, which must be root-owned with mode 4755. npm installs it as the runner user, and Chromium
+      # aborts rather than run unsandboxed. Fix the helper; don't pass --no-sandbox (the audit should test the
+      # app as it really runs). Electron 45 downloads its binary on first use, not at `npm ci`, so fetch it first.
+      - name: Electron binary + Chromium sandbox helper
+        run: |
+          node node_modules/electron/install.js
+          sudo chown root:root node_modules/electron/dist/chrome-sandbox
+          sudo chmod 4755 node_modules/electron/dist/chrome-sandbox
+
       # Launches the built app with Chromium's NetLog and fails on any non-local URL or DNS lookup.
       - name: No-network audit
         run: xvfb-run -a npm run test:netaudit
