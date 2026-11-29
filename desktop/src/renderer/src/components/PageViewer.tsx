@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { blobUrl, pageBgUrl, pageInkUrl, type NotebookSummary, type OcrLine, type PageView } from '../../../shared/types';
 import { TextPanel } from './TextPanel';
 import { ExportDialog } from './ExportDialog';
+import { IssueDialog } from './IssueDialog';
 
 type Fit = 'width' | 'page' | null; // null = manual zoom
 type Mode = 'vector' | 'tablet';
@@ -33,6 +34,7 @@ export function PageViewer(props: {
   const [hidden, setHidden] = useState<string[]>([]);
   const [showInfo, setShowInfo] = useState(true);
   const [exporting, setExporting] = useState(false);
+  const [issuing, setIssuing] = useState(false);
   const [hoverLine, setHoverLine] = useState<OcrLine | null>(null);
   const [hitLines, setHitLines] = useState<OcrLine[]>([]); // recognized lines matching the search
   const [loadedInk, setLoadedInk] = useState<string | null>(null);
@@ -117,7 +119,7 @@ export function PageViewer(props: {
   // Keyboard: ←/→ pages, +/- zoom, 0 fit width, 9 fit page, 1 actual size (device pixels), Esc back.
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
-      if (!view || exporting || (e.target instanceof Element && e.target.closest('input, textarea, select'))) return;
+      if (!view || exporting || issuing || (e.target instanceof Element && e.target.closest('input, textarea, select'))) return;
       if (e.key === 'ArrowRight' || e.key === 'PageDown') view.idx + 1 < view.pageCount && onNavigate(view.idx + 1);
       else if (e.key === 'ArrowLeft' || e.key === 'PageUp') view.idx > 0 && onNavigate(view.idx - 1);
       else if (e.key === '+' || e.key === '=') zoomTo(zoom * 1.25);
@@ -131,7 +133,7 @@ export function PageViewer(props: {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [view, zoom, zoomTo, onNavigate, onClose, exporting]);
+  }, [view, zoom, zoomTo, onNavigate, onClose, exporting, issuing]);
 
   // Drag to pan.
   const drag = useRef<{ x: number; y: number; sl: number; st: number } | null>(null);
@@ -222,6 +224,9 @@ export function PageViewer(props: {
           <button className="secondary small-btn" onClick={() => setExporting(true)} disabled={!view} data-testid="page-export">
             Export…
           </button>
+          <button className="secondary small-btn" onClick={() => setIssuing(true)} disabled={!view} data-testid="page-issue" title="Send to GitHub, GitLab or Gitea">
+            New issue…
+          </button>
           <button className={`icon-btn ${showInfo ? 'active' : ''}`} onClick={() => setShowInfo((v) => !v)} title="Page info">
             <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden>
               <circle cx="8" cy="8" r="6.6" fill="none" stroke="currentColor" strokeWidth="1.4" />
@@ -309,6 +314,7 @@ export function PageViewer(props: {
         )}
       </div>
       {exporting && view && <ExportDialog notebook={props.notebook} currentPage={view.idx} onClose={() => setExporting(false)} />}
+      {issuing && view && <IssueDialog notebook={props.notebook} currentPage={view.idx} onClose={() => setIssuing(false)} />}
     </div>
   );
 }

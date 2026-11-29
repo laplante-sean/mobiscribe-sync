@@ -10,7 +10,7 @@ const file = (): string => path.join((dir = mkdtempSync(path.join(tmpdir(), 'msy
 
 describe('SettingsStore', () => {
   it('defaults: auto theme (follow the OS), auto-detect adb', () => {
-    expect(new SettingsStore(file()).get()).toEqual({ adbPath: null, theme: 'auto', textSource: 'device', ocrAuto: true, exportDir: null, exportPrefs: DEFAULT_EXPORT });
+    expect(new SettingsStore(file()).get()).toEqual({ adbPath: null, theme: 'auto', textSource: 'device', ocrAuto: true, importInbox: null, usbStorageAuto: true, exportDir: null, exportPrefs: DEFAULT_EXPORT, issueDestinations: [], issueFolders: {} });
   });
   it('persists the theme', () => {
     const f = file();

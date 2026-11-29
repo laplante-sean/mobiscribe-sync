@@ -36,6 +36,10 @@ async function fetchFile(url, dest) {
   renameSync(tmp, dest);
 }
 
+if (process.env.MSYNC_SKIP_MODELS) {
+  console.log('[models] MSYNC_SKIP_MODELS set: skipping model download (OCR will report the model as missing).');
+  process.exit(0);
+}
 const want = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(MODELS);
 for (const id of want) {
   const m = MODELS[id];

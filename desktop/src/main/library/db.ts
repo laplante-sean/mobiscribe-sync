@@ -100,6 +100,11 @@ export function openLibraryDb(file: string): DatabaseSync {
   const db = new DatabaseSync(file);
   db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
   db.exec(SCHEMA);
+  // Additive migrations (old libraries keep working).
+  const cols = (db.prepare('PRAGMA table_info(sync_runs)').all() as { name: string }[]).map((c) => c.name);
+  if (!cols.includes('source')) db.exec("ALTER TABLE sync_runs ADD COLUMN source TEXT NOT NULL DEFAULT 'usb'");
+  // Files already imported from the Bluetooth inbox (name|size|mtime), so a watched folder isn't re-imported.
+  db.exec('CREATE TABLE IF NOT EXISTS imports (key TEXT PRIMARY KEY, imported_at INTEGER NOT NULL)');
   const row = db.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get() as { value: string } | undefined;
   if (!row) db.prepare("INSERT INTO meta(key, value) VALUES ('schema_version', ?)").run(String(SCHEMA_VERSION));
   else if (Number(row.value) > SCHEMA_VERSION) throw new Error(`Library was created by a newer version (schema ${row.value})`);

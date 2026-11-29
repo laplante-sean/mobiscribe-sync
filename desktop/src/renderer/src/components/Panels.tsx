@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { DeviceStatus, OcrStatus, Settings, SyncRun, TextSource, ThemeSetting } from '../../../shared/types';
 import { fmtAgo, fmtBytes } from '../useMsync';
+import { DestinationSettings } from './IssueDialog';
 
 export function SettingsPanel({ device, onClose }: { device: DeviceStatus | null; onClose: () => void }): React.JSX.Element {
   const [settings, setSettings] = useState<Settings | null>(null);
@@ -92,6 +93,7 @@ export function SettingsPanel({ device, onClose }: { device: DeviceStatus | null
           </span>
         </div>
       </div>
+      {settings && <DestinationSettings settings={settings} onChange={setSettings} />}
       <label className="field">
         <span>adb executable</span>
         <input value={draft} placeholder="Auto-detect (WinGet / Android SDK / PATH)" onChange={(e) => setDraft(e.target.value)} spellCheck={false} />
@@ -129,6 +131,7 @@ export function HistoryPanel({ onClose }: { onClose: () => void }): React.JSX.El
           <thead>
             <tr>
               <th>When</th>
+              <th>From</th>
               <th>Result</th>
               <th>Changes</th>
               <th>Size</th>
@@ -138,6 +141,7 @@ export function HistoryPanel({ onClose }: { onClose: () => void }): React.JSX.El
             {runs.map((r) => (
               <tr key={r.id}>
                 <td title={new Date(r.startedAt).toLocaleString()}>{fmtAgo(r.startedAt)}</td>
+                <td>{r.source === 'sdcard' ? 'SD card' : r.source === 'bluetooth' ? 'Bluetooth' : r.source === 'usbstorage' ? 'USB storage' : 'USB (adb)'}</td>
                 <td className={r.status === 'ok' ? 'ok-text' : r.status === 'running' ? '' : 'warn-text'} title={r.error ?? ''}>
                   {r.status === 'ok' ? 'OK' : r.status === 'running' ? 'Running' : r.status === 'cancelled' ? 'Cancelled' : `Failed: ${r.error ?? ''}`}
                 </td>

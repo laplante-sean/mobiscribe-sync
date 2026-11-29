@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { DeviceStatus, LibrarySnapshot, SyncProgress } from '../../shared/types';
+import type { DeviceStatus, LibrarySnapshot, SyncProgress, UsbStorageStatus } from '../../shared/types';
 
 function useLive<T>(get: () => Promise<T>, subscribe: (cb: (v: T) => void) => () => void): T | null {
   const [s, setS] = useState<T | null>(null);
@@ -18,6 +18,9 @@ function useLive<T>(get: () => Promise<T>, subscribe: (cb: (v: T) => void) => ()
 
 export const useDeviceStatus = (): DeviceStatus | null =>
   useLive(() => window.msync.getDeviceStatus(), (cb) => window.msync.onDeviceStatus(cb));
+
+export const useUsbStorage = (): UsbStorageStatus | null =>
+  useLive(() => window.msync.getUsbStorage(), (cb) => window.msync.onUsbStorage(cb));
 
 export const useSyncProgress = (): SyncProgress | null =>
   useLive(() => window.msync.getSyncProgress(), (cb) => window.msync.onSyncProgress(cb));

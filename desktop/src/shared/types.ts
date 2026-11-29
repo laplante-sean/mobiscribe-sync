@@ -47,8 +47,56 @@ export interface Settings {
   theme: ThemeSetting;
   textSource: TextSource; // default tab in the viewer, default for search ranking/exports
   ocrAuto: boolean; // recognize new/changed pages automatically after sync
+  importInbox: string | null; // folder watched for notebooks received over Bluetooth (null = off)
+  usbStorageAuto: boolean; // import new nNote backups automatically when the tablet/SD card shows up as USB storage
   exportDir: string | null; // last folder used for exports
   exportPrefs: ExportPrefs;
+  issueDestinations: IssueDestination[]; // where "Send to issue tracker" can go
+  issueFolders: Record<string, string>; // nNote folder path ("/Work/") -> destination id (subfolders inherit)
+}
+
+// ---------------------------------------------------------------- send to issue tracker (browser hand-off)
+
+export type IssueHost = 'github' | 'gitlab' | 'gitea';
+
+export interface IssueDestination {
+  id: string;
+  name: string; // shown in the picker, e.g. "Work – meetings"
+  host: IssueHost;
+  baseUrl: string; // "https://github.com", "https://gitlab.com", "https://gitea.example.com"
+  project: string; // "owner/repo" or "group/subgroup/project"
+  labels: string; // comma-separated, applied when the issue is created (GitHub, GitLab)
+}
+
+export interface IssueDraftRequest {
+  notebookUuid: string;
+  range: string; // like ExportRequest.range
+  textSource: TextSource;
+}
+
+export interface IssueDraft {
+  ok: boolean;
+  error?: string;
+  title: string;
+  body: string;
+  pageIdx: number[]; // 0-based
+  destinationId: string | null; // default for the notebook's folder
+}
+
+export interface IssueOpenRequest extends IssueDraftRequest {
+  destinationId: string;
+  title: string;
+  body: string;
+  image: boolean; // copy the page picture(s) to the clipboard
+  background: boolean;
+  rememberFolder: boolean; // make this the default destination for the notebook's folder
+}
+
+export interface IssueOpenResult {
+  ok: boolean;
+  error?: string;
+  bodyInUrl: boolean; // false: the text was too long for a URL; copy it with copyIssueText
+  image: 'all' | 'first' | null; // what's on the clipboard
 }
 
 // ---------------------------------------------------------------- export
@@ -122,12 +170,31 @@ export interface PageSummary {
   parseError: string | null;
 }
 
+/** Tablet / SD card visible as USB storage with nNote backups (no adb). */
+export interface UsbStorageStatus {
+  auto: boolean;
+  error: string | null;
+  sources: {
+    id: string;
+    device: string; // "WAVE", "E:"
+    storage: string;
+    kind: 'mtp' | 'drive' | 'gvfs';
+    notebooks: number;
+    newestBackup: number | null; // ms
+    imported: boolean; // this exact backup was already imported
+  }[];
+}
+
+/** How notebooks arrived: USB (adb backup), an SD card / folder of .note files, or Bluetooth (companion app). */
+export type SyncSource = 'usb' | 'sdcard' | 'bluetooth' | 'usbstorage';
+
 export interface SyncRun {
   id: number;
   startedAt: number;
   finishedAt: number | null;
   status: 'running' | 'ok' | 'error' | 'cancelled';
   deviceModel: string | null;
+  source: SyncSource;
   backupBytes: number | null;
   filesTotal: number | null;
   filesNew: number | null;
@@ -283,6 +350,13 @@ export interface MsyncApi {
   getPageView(notebookUuid: string, pageUuid: string): Promise<PageView | null>;
   exportPages(req: ExportRequest): Promise<ExportResult>;
   onExportProgress(cb: (p: ExportProgress) => void): () => void;
+  /** Compose an issue from pages (recognizes them first when this app's text is chosen; progress via onExportProgress). */
+  draftIssue(req: IssueDraftRequest): Promise<IssueDraft>;
+  /** Put the page picture(s) on the clipboard and open the prefilled New-issue page in the user's browser. */
+  openIssue(req: IssueOpenRequest): Promise<IssueOpenResult>;
+  copyIssueText(text: string): Promise<void>;
+  /** Copy one page's picture (0-based index) or all selected pages as one picture. */
+  copyIssueImage(req: IssueDraftRequest & { background: boolean; page: number | 'all' }): Promise<boolean>;
   revealFile(path: string): Promise<void>;
   getPageOcr(notebookUuid: string, pageUuid: string): Promise<PageOcr>;
   runOcr(notebookUuid: string | null, pageUuid: string | null, force: boolean): Promise<void>;
@@ -290,6 +364,14 @@ export interface MsyncApi {
   onOcrStatus(cb: (s: OcrStatus) => void): () => void;
   onOcrPage(cb: (p: { notebookUuid: string; pageUuid: string }) => void): () => void;
   search(query: string): Promise<SearchResults>;
+  /** Choose a folder (SD card) or files and import the nNote notebooks found there. */
+  importNotes(kind: 'folder' | 'files'): Promise<{ ok: boolean; cancelled?: boolean; count: number; error?: string }>;
+  getUsbStorage(): Promise<UsbStorageStatus>;
+  onUsbStorage(cb: (s: UsbStorageStatus) => void): () => void;
+  /** Import a detected USB-storage source now (null = all). */
+  importUsbStorage(id: string | null): Promise<number>;
+  /** Choose (or clear, with null) the Bluetooth inbox folder. */
+  setImportInbox(choose: boolean): Promise<Settings>;
   onLibraryChanged(cb: () => void): () => void;
   startSync(): Promise<boolean>;
   cancelSync(): Promise<void>;
@@ -313,12 +395,21 @@ export const IPC = {
   exportStart: 'export:start',
   exportProgress: 'export:progress', // main -> renderer event
   revealFile: 'file:reveal',
+  issueDraft: 'issue:draft',
+  issueOpen: 'issue:open',
+  issueCopyText: 'issue:copy-text',
+  issueCopyImage: 'issue:copy-image',
   ocrGet: 'ocr:get',
   ocrRun: 'ocr:run',
   ocrStatusGet: 'ocr:status-get',
   ocrStatus: 'ocr:status', // main -> renderer event
   ocrPage: 'ocr:page', // main -> renderer event: a page's text changed
   search: 'search:query',
+  importPick: 'import:pick',
+  importInbox: 'import:inbox',
+  usbGet: 'usb:get',
+  usbStatus: 'usb:status', // main -> renderer event
+  usbImport: 'usb:import',
   libraryChanged: 'library:changed', // main -> renderer event
   syncStart: 'sync:start',
   syncCancel: 'sync:cancel',

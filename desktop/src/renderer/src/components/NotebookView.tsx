@@ -3,6 +3,7 @@ import { blobUrl, type NotebookSummary, type PageSummary } from '../../../shared
 import { fmtBytes, fmtDate } from '../useMsync';
 import { PageViewer } from './PageViewer';
 import { ExportDialog } from './ExportDialog';
+import { IssueDialog } from './IssueDialog';
 
 /** One notebook: page grid (tablet previews as thumbnails), or the page viewer. */
 export function NotebookView(props: {
@@ -16,6 +17,7 @@ export function NotebookView(props: {
   const [pages, setPages] = useState<PageSummary[] | null>(null);
   const [open, setOpen] = useState<number | null>(props.initialPage ?? null);
   const [exporting, setExporting] = useState(false);
+  const [issuing, setIssuing] = useState(false);
   useEffect(() => {
     void window.msync.getPages(nb.uuid).then(setPages);
   }, [nb.uuid, nb.lastChangedRun]);
@@ -44,6 +46,9 @@ export function NotebookView(props: {
           <h1>{nb.title}</h1>
           <button className="secondary" onClick={() => setExporting(true)} disabled={!pages?.length} data-testid="nb-export">
             Export…
+          </button>
+          <button className="secondary" onClick={() => setIssuing(true)} disabled={!pages?.length} data-testid="nb-issue">
+            New issue…
           </button>
         </div>
         <span className="muted small">
@@ -74,6 +79,7 @@ export function NotebookView(props: {
         </div>
       )}
       {exporting && <ExportDialog notebook={nb} onClose={() => setExporting(false)} />}
+      {issuing && <IssueDialog notebook={nb} onClose={() => setIssuing(false)} />}
     </div>
   );
 }

@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  MobiScribe Sync companion. Deliberately requests NO permissions: no INTERNET, no storage, no Bluetooth.
+  - Reading nNote's backup folder: the user grants access once with Android's folder picker (Storage Access Framework).
+  - Sending: the bundle is handed to Android's built-in Bluetooth sharing through a share intent.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Android 11+ package visibility: lets us find the system Bluetooth share target (not a permission). -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.SEND" />
+            <data android:mimeType="*/*" />
+        </intent>
+    </queries>
+
+    <application
+        android:allowBackup="false"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:theme="@android:style/Theme.Material.Light.NoActionBar">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:screenOrientation="unspecified">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- Serves the bundle we just built to the Bluetooth app (read-only, temporary grant). -->
+        <provider
+            android:name=".BundleProvider"
+            android:authorities="local.mobiscribe.sync.companion.bundles"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+    </application>
+</manifest>

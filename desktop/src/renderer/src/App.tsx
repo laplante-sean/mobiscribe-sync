@@ -1,20 +1,23 @@
 import { useEffect, useRef, useState } from 'react';
 import type { AppInfo, DeviceStatus, NotebookSummary, OcrStatus, SearchHit, SearchResults } from '../../shared/types';
-import { fmtAgo, useDeviceStatus, useLibrary, useSyncProgress } from './useMsync';
+import { fmtAgo, useDeviceStatus, useLibrary, useSyncProgress, useUsbStorage } from './useMsync';
 import { TopBar } from './components/TopBar';
 import { SyncBar } from './components/SyncBar';
 import { filterNotebooks, NotebookGrid, Sidebar, type FolderFilter } from './components/LibraryView';
 import { NotebookView } from './components/NotebookView';
 import { HistoryPanel, SettingsPanel } from './components/Panels';
 import { SearchView } from './components/SearchView';
+import { ImportDialog } from './components/ImportDialog';
 
 type Panel = 'settings' | 'history' | null;
 
 export function App(): React.JSX.Element {
   const device = useDeviceStatus();
   const progress = useSyncProgress();
+  const usb = useUsbStorage();
   const [lib] = useLibrary();
   const [panel, setPanel] = useState<Panel>(null);
+  const [importing, setImporting] = useState(false);
   const [filter, setFilter] = useState<FolderFilter>({ kind: 'all' });
   const [open, setOpen] = useState<{ uuid: string; page?: number; highlight?: string; fromSearch?: boolean } | null>(null);
   const setOpenNb = (uuid: string | null): void => setOpen(uuid ? { uuid } : null);
@@ -75,6 +78,8 @@ export function App(): React.JSX.Element {
         device={device}
         progress={progress}
         onSettings={() => setPanel((p) => (p === 'settings' ? null : 'settings'))}
+        onImport={() => setImporting(true)}
+        usb={usb}
         query={query}
         onQuery={setQuery}
         onSearchFocus={() => query.trim() && setShowResults(true)}
@@ -113,6 +118,7 @@ export function App(): React.JSX.Element {
           )}
         </main>
       </div>
+      {importing && <ImportDialog onClose={() => setImporting(false)} />}
       <Footer lastRun={lib?.lastRun?.finishedAt ?? null} onHistory={() => setPanel((p) => (p === 'history' ? null : 'history'))} />
     </div>
   );
@@ -124,7 +130,7 @@ function EmptyState({ device }: { device: DeviceStatus | null }): React.JSX.Elem
       <h1>No notebooks yet</h1>
       <p>
         Plug the MobiScribe in over USB and press <b>Sync</b>. Every nNote notebook is copied here over the cable, with no Wi-Fi
-        or cloud involved. You don't need to touch the tablet.
+        or cloud involved. You don't need to touch the tablet. No USB? Use <b>Import</b> for an SD card or Bluetooth.
       </p>
       <DeviceHelp device={device} />
     </section>

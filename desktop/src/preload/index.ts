@@ -1,6 +1,6 @@
 // Sandboxed preload: the only bridge between the UI and Node/Electron. Expose narrow, typed calls.
 import { contextBridge, ipcRenderer } from 'electron';
-import { IPC, type MsyncApi, type DeviceStatus, type NetAuditSnapshot, type SyncProgress, type ExportProgress, type OcrStatus } from '../shared/types';
+import { IPC, type MsyncApi, type DeviceStatus, type NetAuditSnapshot, type SyncProgress, type ExportProgress, type OcrStatus, type UsbStorageStatus } from '../shared/types';
 
 function subscribe<T>(channel: string, cb: (v: T) => void): () => void {
   const h = (_e: Electron.IpcRendererEvent, v: T): void => cb(v);
@@ -23,6 +23,10 @@ const api: MsyncApi = {
   getPageView: (nb, page) => ipcRenderer.invoke(IPC.pageView, nb, page),
   exportPages: (req) => ipcRenderer.invoke(IPC.exportStart, req),
   onExportProgress: (cb) => subscribe<ExportProgress>(IPC.exportProgress, cb),
+  draftIssue: (req) => ipcRenderer.invoke(IPC.issueDraft, req),
+  openIssue: (req) => ipcRenderer.invoke(IPC.issueOpen, req),
+  copyIssueText: (t) => ipcRenderer.invoke(IPC.issueCopyText, t),
+  copyIssueImage: (req) => ipcRenderer.invoke(IPC.issueCopyImage, req),
   revealFile: (p) => ipcRenderer.invoke(IPC.revealFile, p),
   getPageOcr: (nb, page) => ipcRenderer.invoke(IPC.ocrGet, nb, page),
   runOcr: (nb, page, force) => ipcRenderer.invoke(IPC.ocrRun, nb, page, force),
@@ -30,6 +34,11 @@ const api: MsyncApi = {
   onOcrStatus: (cb) => subscribe<OcrStatus>(IPC.ocrStatus, cb),
   onOcrPage: (cb) => subscribe<{ notebookUuid: string; pageUuid: string }>(IPC.ocrPage, cb),
   search: (q) => ipcRenderer.invoke(IPC.search, q),
+  importNotes: (kind) => ipcRenderer.invoke(IPC.importPick, kind),
+  setImportInbox: (choose) => ipcRenderer.invoke(IPC.importInbox, choose),
+  getUsbStorage: () => ipcRenderer.invoke(IPC.usbGet),
+  onUsbStorage: (cb) => subscribe<UsbStorageStatus>(IPC.usbStatus, cb),
+  importUsbStorage: (id) => ipcRenderer.invoke(IPC.usbImport, id),
   onLibraryChanged: (cb) => subscribe<void>(IPC.libraryChanged, () => cb()),
   startSync: () => ipcRenderer.invoke(IPC.syncStart),
   cancelSync: () => ipcRenderer.invoke(IPC.syncCancel),

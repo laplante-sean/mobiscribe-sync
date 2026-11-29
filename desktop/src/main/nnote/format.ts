@@ -121,6 +121,39 @@ export function parseIndex(buf: Buffer): { version: number; pages: string[] } {
   return { version, pages };
 }
 
+export interface IndexMeta {
+  pages: string[];
+  currentPage: number;
+  title: string;
+  created: number | null; // ms
+  modified: number | null; // ms
+  uuid: string;
+  landscape: boolean;
+}
+
+/**
+ * The full index, including the metadata after the page list. That's how a standalone `.note` file (nNote's own
+ * backup / SD-card / Bluetooth export) knows its title, dates and orientation without nNote's database:
+ * int version · int n · UTF page × n · int currentPage · UTF title · long created · long modified · UTF uuid ·
+ * int 1 · int 0 ×3 · byte landscape · 2 bytes ? · UTF currentPageUuid · …
+ */
+export function parseIndexMeta(buf: Buffer): IndexMeta {
+  const { pages } = parseIndex(buf);
+  const r = new Reader(buf, 8);
+  for (let i = 0; i < pages.length; i++) r.utf();
+  const currentPage = r.i32();
+  const title = r.utf();
+  const created = r.i64();
+  const modified = r.i64();
+  const uuid = r.utf();
+  let landscape = false;
+  if (r.left >= 17) {
+    r.o += 16;
+    landscape = r.u8() === 1;
+  }
+  return { pages, currentPage, title, created: created > 0 ? created : null, modified: modified > 0 ? modified : null, uuid, landscape };
+}
+
 /** PageInfo_<page>.PageInfo -> layer uuids (bottom→top) + active layer. */
 export function parsePageInfo(buf: Buffer): { layers: string[]; activeLayer: string | null } {
   const r = new Reader(buf);

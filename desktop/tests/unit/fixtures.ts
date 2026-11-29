@@ -206,3 +206,24 @@ export function makeTar(files: Map<string, Buffer>, { gnuLongNames = false } = {
 export function makeAb(tar: Buffer, { compressed = true, encryption = 'none' } = {}): Buffer {
   return Buffer.concat([Buffer.from(`ANDROID BACKUP\n5\n${compressed ? 1 : 0}\n${encryption}\n`), compressed ? deflateSync(tar) : tar]);
 }
+
+/** Full nNote index incl. the metadata tail (title, dates, uuid, landscape), as found in `.note` files. */
+export function indexFileWithMeta(pages: string[], meta: { title: string; uuid: string; created?: number; modified?: number; landscape?: boolean }): Buffer {
+  const w = new W().i32(8).i32(pages.length);
+  for (const p of pages) w.utf(p);
+  w.i32(pages.length - 1).utf(meta.title).i64(meta.created ?? 1795000000000).i64(meta.modified ?? 1795000001000).utf(meta.uuid);
+  w.i32(1).i32(0).i32(0).i32(0).u8(meta.landscape ? 1 : 0).u8(0).u8(0).utf(pages[0] ?? '');
+  return w.buf();
+}
+
+/** A standalone nNote `.note` file (tar of notebook_<uuid>/…) for a fixture notebook. */
+export function noteFile(nb: FxNotebook, title: string, opts: { landscape?: boolean } = {}): Buffer {
+  const files = appFiles([nb], Buffer.alloc(0));
+  const m = new Map<string, Buffer>();
+  for (const [p, d] of files) {
+    const rel = p.replace('apps/ntx.note2/f/', '');
+    if (rel.startsWith('notebook_')) m.set(rel, d);
+  }
+  m.set(`notebook_${nb.uuid}/index`, indexFileWithMeta(nb.pages.map((p) => p.id), { title, uuid: nb.uuid, landscape: opts.landscape }));
+  return makeTar(m);
+}

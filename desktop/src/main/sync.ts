@@ -5,7 +5,8 @@ import { BackupError, runBackup } from './backup';
 import type { DeviceMonitor } from './device-monitor';
 import type { Library } from './library/library';
 import { abToTar, readTar } from './nnote/ab';
-import type { SyncProgress } from '../shared/types';
+import type { SyncProgress, SyncSource } from '../shared/types';
+import { loadNoteSources } from './import';
 
 export class SyncService {
   private progress: SyncProgress = { stage: 'idle', message: '' };
@@ -44,6 +45,42 @@ export class SyncService {
     this.abort = new AbortController();
     void this.run(this.abort.signal).finally(() => (this.abort = null));
     return true;
+  }
+
+  /**
+   * Import .note files / companion-app bundles (SD card, Bluetooth inbox, any folder) instead of a USB backup.
+   * Resolves with the number of notebooks found (0 = nothing importable). Throws if a sync is already running.
+   */
+  async importFrom(paths: string[], source: Exclude<SyncSource, 'usb'>, label?: string): Promise<number> {
+    if (this.abort) throw new Error('A sync is already running.');
+    this.abort = new AbortController();
+    const startedAt = Date.now();
+    const from = label ? ` from ${label}` : '';
+    this.progress = { stage: 'indexing', message: `Looking for notebooks${from}…`, startedAt };
+    this.emit({ stage: 'indexing', message: `Looking for notebooks${from}…` });
+    let runId: number | null = null;
+    try {
+      await new Promise((r) => setImmediate(r));
+      const notes = loadNoteSources(paths);
+      if (!notes.length) {
+        this.emit({ stage: 'error', message: 'No nNote notebook files (.note / .msync) were found there.' });
+        return 0;
+      }
+      this.emit({ stage: 'indexing', message: `Importing ${notes.length} notebook${notes.length === 1 ? '' : 's'}${from}…` });
+      await new Promise((r) => setImmediate(r));
+      runId = this.library.beginRun({ model: label ?? (source === 'sdcard' ? 'SD card / folder' : source === 'usbstorage' ? 'USB storage' : 'Bluetooth') }, source);
+      const { run } = this.library.importNotes(runId, notes);
+      this.emit({ stage: 'done', message: summarize(run).replace('Synced', 'Imported'), run });
+      for (const l of this.libListeners) l();
+      return notes.length;
+    } catch (e) {
+      const msg = `Import failed: ${(e as Error).message}`;
+      const run = runId !== null ? this.library.failRun(runId, 'error', msg) : undefined;
+      this.emit({ stage: 'error', message: msg, run });
+      throw e;
+    } finally {
+      this.abort = null;
+    }
   }
 
   private emit(p: Partial<SyncProgress> & Pick<SyncProgress, 'stage' | 'message'>): void {

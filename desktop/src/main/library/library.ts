@@ -6,8 +6,9 @@ import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import { BlobStore, sha256 } from './blobs';
 import { openLibraryDb, tx } from './db';
 import type { TarEntry } from '../nnote/ab';
-import { parseIndex, parseOcrResult, parsePage, parsePageInfo } from '../nnote/format';
-import type { FolderSummary, LibrarySnapshot, NotebookSummary, PageSummary, SyncRun } from '../../shared/types';
+import { parseIndex, parseIndexMeta, parseOcrResult, parsePage, parsePageInfo } from '../nnote/format';
+import { readTar } from '../nnote/ab';
+import type { FolderSummary, LibrarySnapshot, NotebookSummary, PageSummary, SyncRun, SyncSource } from '../../shared/types';
 
 /** Paths inside the backup tar that belong to nNote's data. */
 const APP_PREFIX = 'apps/ntx.note2/';
@@ -24,7 +25,7 @@ interface FileRec {
   data: Buffer;
 }
 
-interface BookRow {
+export interface BookRow {
   bookUuid: string;
   folderId: number;
   bookPath: string;
@@ -51,10 +52,10 @@ export class Library {
     this.db.close();
   }
 
-  beginRun(device: { serial?: string; model?: string }): number {
+  beginRun(device: { serial?: string; model?: string }, source: SyncSource = 'usb'): number {
     const r = this.db
-      .prepare("INSERT INTO sync_runs(started_at, status, device_serial, device_model) VALUES (?, 'running', ?, ?)")
-      .run(Date.now(), device.serial ?? null, device.model ?? null);
+      .prepare("INSERT INTO sync_runs(started_at, status, device_serial, device_model, source) VALUES (?, 'running', ?, ?, ?)")
+      .run(Date.now(), device.serial ?? null, device.model ?? null, source);
     return Number(r.lastInsertRowid);
   }
 
@@ -63,8 +64,12 @@ export class Library {
     return this.run(runId)!;
   }
 
-  /** Store all files from a backup as snapshot `runId` and refresh the notebook index. */
-  ingest(runId: number, entries: TarEntry[], backupBytes: number): IngestResult {
+  /**
+   * Store all files from a backup as snapshot `runId` and refresh the notebook index.
+   * `partial` = metadata supplied by the caller (imports of individual `.note` files): no nNote database
+   * needed, and notebooks NOT in this batch are left alone (not marked removed).
+   */
+  ingest(runId: number, entries: TarEntry[], backupBytes: number, partial?: { books: Map<string, BookRow>; folders: FolderMeta[] }): IngestResult {
     const files: FileRec[] = [];
     let filesNew = 0;
     for (const e of entries) {
@@ -75,10 +80,10 @@ export class Library {
       if (isNew) filesNew++;
       files.push({ path: rel, sha, size: e.data.length, mtime: e.mtime, data: e.data });
     }
-    if (!files.some((f) => f.path === 'db/NoteFolderPathList')) {
+    if (!partial && !files.some((f) => f.path === 'db/NoteFolderPathList')) {
       throw new Error('The backup has no nNote database. Is this an nNote backup? (Did nNote get cleared or updated?)');
     }
-    const { books, folders } = readNoteDb(files);
+    const { books, folders } = partial ?? readNoteDb(files);
     const byPath = new Map(files.map((f) => [f.path, f]));
 
     // Group notebook files.
@@ -166,13 +171,15 @@ export class Library {
         }
       }
 
-      // Notebooks that vanished from the device: keep them, mark removed (once).
-      const seen = [...nbFiles.keys()];
-      const placeholders = seen.map(() => '?').join(',') || "''";
-      const r = this.db
-        .prepare(`UPDATE notebooks SET removed_run=? WHERE removed_run IS NULL AND uuid NOT IN (${placeholders})`)
-        .run(runId, ...seen);
-      nRemoved = Number(r.changes);
+      // Full sync only: notebooks that vanished from the device are kept, and marked removed (once).
+      if (!partial) {
+        const seen = [...nbFiles.keys()];
+        const placeholders = seen.map(() => '?').join(',') || "''";
+        const r = this.db
+          .prepare(`UPDATE notebooks SET removed_run=? WHERE removed_run IS NULL AND uuid NOT IN (${placeholders})`)
+          .run(runId, ...seen);
+        nRemoved = Number(r.changes);
+      }
 
       this.db
         .prepare(
@@ -181,6 +188,46 @@ export class Library {
         .run(Date.now(), backupBytes, files.length, filesNew, nNew, nUpdated, nRemoved, runId);
     });
     return { run: this.run(runId)! };
+  }
+
+  /**
+   * Import standalone nNote notebook files (`<title>.note` = tar of `notebook_<uuid>/…`), e.g. from an SD card or
+   * received over Bluetooth. `folderPath` is the nNote folder ("/" or "/Work/"), taken from where the file was found.
+   */
+  importNotes(runId: number, notes: { folderPath: string; data: Buffer; label?: string }[]): IngestResult {
+    const entries: TarEntry[] = [];
+    const books = new Map<string, BookRow>();
+    const folders = new Map<string, FolderMeta>();
+    let bytes = 0;
+    const getTrash = this.db.prepare('SELECT in_trash FROM notebooks WHERE uuid=?');
+    for (const n of notes) {
+      bytes += n.data.length;
+      const tar = readTar(n.data);
+      const idx = tar.find((e) => /^notebook_[0-9a-f-]{36}\/index$/.test(e.path));
+      if (!idx) throw new Error('Not an nNote notebook file (no notebook index inside).');
+      const uuid = idx.path.slice('notebook_'.length, 'notebook_'.length + 36);
+      const meta = parseIndexMeta(idx.data);
+      for (const e of tar) {
+        if (!e.path.startsWith(`notebook_${uuid}/`)) continue;
+        entries.push({ ...e, path: `${APP_PREFIX}f/${e.path}` });
+      }
+      const prevTrash = (getTrash.get(uuid) as { in_trash: number } | undefined)?.in_trash ?? 0;
+      books.set(uuid, {
+        bookUuid: uuid,
+        folderId: 0,
+        bookPath: n.folderPath,
+        bookTitle: meta.title,
+        isLandscape: meta.landscape ? 1 : 0,
+        createTime: meta.created,
+        modifiedTime: meta.modified,
+        isDeleted: prevTrash,
+      });
+      if (n.folderPath !== '/') {
+        const name = n.folderPath.split('/').filter(Boolean).pop() ?? n.folderPath;
+        folders.set(n.folderPath, { path: n.folderPath, name, created: null, modified: null });
+      }
+    }
+    return this.ingest(runId, entries, bytes, { books, folders: [{ path: '/', name: 'Notebooks', created: null, modified: null }, ...folders.values()] });
   }
 
   // ---------------------------------------------------------------- queries
@@ -277,7 +324,14 @@ function buildPage(pid: string, idx: number, get: (n: string) => FileRec | undef
 }
 
 /** Read nNote's Room DB (BookList/FolderList) from the backup files via a temp copy. */
-function readNoteDb(files: FileRec[]): { books: Map<string, BookRow>; folders: { path: string; name: string; created: number | null; modified: number | null }[] } {
+export interface FolderMeta {
+  path: string;
+  name: string;
+  created: number | null;
+  modified: number | null;
+}
+
+function readNoteDb(files: FileRec[]): { books: Map<string, BookRow>; folders: FolderMeta[] } {
   const dir = mkdtempSync(path.join(tmpdir(), 'msync-nnote-db-'));
   try {
     for (const f of files) {
@@ -320,6 +374,7 @@ function toRun(r: Row): SyncRun {
     finishedAt: num(r.finished_at),
     status: String(r.status) as SyncRun['status'],
     deviceModel: str(r.device_model),
+    source: (str(r.source) ?? 'usb') as SyncSource,
     backupBytes: num(r.backup_bytes),
     filesTotal: num(r.files_total),
     filesNew: num(r.files_new),

@@ -210,7 +210,7 @@ export function ExportDialog(props: { notebook: NotebookSummary; currentPage?: n
 
 const fileName = (p: string): string => p.split(/[\\/]/).pop() ?? p;
 
-function Seg<T extends string>(props: { value: T; onChange: (v: T) => void; options: [T, string][] }): React.JSX.Element {
+export function Seg<T extends string>(props: { value: T; onChange: (v: T) => void; options: [T, string][] }): React.JSX.Element {
   return (
     <div className="segmented" role="radiogroup">
       {props.options.map(([v, label]) => (

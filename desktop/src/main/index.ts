@@ -1,6 +1,6 @@
 import { installNodeNetGuard } from './node-net-guard';
 installNodeNetGuard(); // before anything else can open a socket
-import { app, BrowserWindow, dialog, ipcMain, nativeTheme, protocol, session, shell } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, ipcMain, nativeImage, nativeTheme, protocol, session, shell } from 'electron';
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { applyCommandLineLockdown, installSessionLockdown, lockDownWebContents, NetAudit } from './net-lockdown';
@@ -13,8 +13,12 @@ import { PageService } from './pages';
 import { ExportService } from './export';
 import { OcrService } from './ocr/service';
 import { SearchIndex } from './search';
+import { InboxWatcher } from './inbox';
+import { UsbStorageWatcher } from './usb-watcher';
+import { IssueService } from './issue';
+import { sanitizeDestinations, sanitizeIssueFolders } from './settings';
 import { sanitizeExportPrefs } from './settings';
-import { IPC, type AppInfo, type ExportRequest, type ExportResult, type Settings, type ThemeSetting } from '../shared/types';
+import { IPC, type AppInfo, type ExportRequest, type IssueDraftRequest, type IssueOpenRequest, type ExportResult, type Settings, type ThemeSetting } from '../shared/types';
 
 // Dev server URL is injected by electron-vite in dev only. Its origin is the only non-file
 // origin the lockdown will ever allow.
@@ -44,6 +48,18 @@ const search = new SearchIndex(library, ocr.modelKey);
 search.ensure();
 ocr.onSaved((p) => search.updateAppText(p.notebookUuid, p.pageUuid));
 const exporter = new ExportService(library, pages, DEV_ORIGIN, ocr);
+const inbox = new InboxWatcher(library, sync);
+// Test hook: MSYNC_ISSUE_LOG=<file> records the New-issue URL instead of opening the browser.
+const issues = new IssueService(library, exporter, settings, async (url) => {
+  if (process.env.MSYNC_ISSUE_LOG) {
+    const items = await clipboard.read().catch(() => []);
+    const png = items[0]?.types.includes('image/png') ? await items[0].getType('image/png') : null;
+    const size = png instanceof Blob ? nativeImage.createFromBuffer(Buffer.from(await png.arrayBuffer())).getSize() : null;
+    writeFileSync(process.env.MSYNC_ISSUE_LOG, `${url}\nclipboard: ${size ? `image ${size.width}x${size.height}` : (items[0]?.types.join(',') ?? 'empty')}\n`, { flag: 'a' });
+  }
+  else await shell.openExternal(url);
+});
+const usbStorage = new UsbStorageWatcher(library, sync, () => settings.get().usbStorageAuto);
 
 let win: BrowserWindow | null = null;
 
@@ -220,6 +236,13 @@ function registerIpc(): void {
     if ('adbPath' in patch) clean.adbPath = typeof patch.adbPath === 'string' && patch.adbPath.trim() ? patch.adbPath.trim() : null;
     if (patch.textSource === 'device' || patch.textSource === 'app') clean.textSource = patch.textSource;
     if (typeof patch.ocrAuto === 'boolean') clean.ocrAuto = patch.ocrAuto;
+    if (typeof patch.usbStorageAuto === 'boolean') clean.usbStorageAuto = patch.usbStorageAuto;
+    if (Array.isArray(patch.issueDestinations)) {
+      clean.issueDestinations = sanitizeDestinations(patch.issueDestinations);
+      clean.issueFolders = sanitizeIssueFolders(settings.get().issueFolders, clean.issueDestinations);
+    }
+    if (patch.issueFolders && typeof patch.issueFolders === 'object')
+      clean.issueFolders = sanitizeIssueFolders(patch.issueFolders, clean.issueDestinations ?? settings.get().issueDestinations);
     if (patch.theme === 'auto' || patch.theme === 'light' || patch.theme === 'dark') clean.theme = patch.theme;
     const next = settings.set(clean);
     if (clean.theme) applyTheme(clean.theme);
@@ -233,6 +256,31 @@ function registerIpc(): void {
     typeof nb === 'string' && typeof page === 'string' ? pages.view(nb, page) : null,
   );
   ipcMain.handle(IPC.exportStart, (_e, raw: ExportRequest) => runExport(raw));
+  const draftReq = (r: Partial<IssueDraftRequest> | null): IssueDraftRequest => ({
+    notebookUuid: String(r?.notebookUuid ?? ''),
+    range: String(r?.range ?? ''),
+    textSource: r?.textSource === 'app' || r?.textSource === 'device' ? r.textSource : settings.get().textSource,
+  });
+  ipcMain.handle(IPC.issueDraft, (_e, r: Partial<IssueDraftRequest>) => issues.draft(draftReq(r), (p) => win?.webContents.send(IPC.exportProgress, p)));
+  ipcMain.handle(IPC.issueOpen, (_e, r: Partial<IssueOpenRequest>) =>
+    issues.open({
+      ...draftReq(r),
+      destinationId: String(r?.destinationId ?? ''),
+      title: String(r?.title ?? ''),
+      body: String(r?.body ?? ''),
+      image: r?.image === true,
+      background: r?.background === true,
+      rememberFolder: r?.rememberFolder === true,
+    }),
+  );
+  ipcMain.handle(IPC.issueCopyText, (_e, t: unknown) => issues.copyText(typeof t === 'string' ? t : ''));
+  ipcMain.handle(IPC.issueCopyImage, async (_e, r: Partial<IssueDraftRequest> & { background?: unknown; page?: unknown }) => {
+    try {
+      return await issues.copyImage({ ...draftReq(r), background: r?.background === true, page: typeof r?.page === 'number' ? r.page : 'all' });
+    } catch {
+      return false;
+    }
+  });
   const str = (v: unknown): string | null => (typeof v === 'string' && /^[0-9a-f-]{36}$/.test(v) ? v : null);
   ipcMain.handle(IPC.ocrGet, (_e, nb: unknown, page: unknown) => {
     const n = str(nb);
@@ -247,6 +295,49 @@ function registerIpc(): void {
   sync.onLibraryChanged(() => {
     search.rebuild(); // titles, folders, memos and the tablet's text may all have changed
     if (settings.get().ocrAuto) ocr.enqueue(null, null);
+  });
+  ipcMain.handle(IPC.importPick, async (_e, kind: unknown) => {
+    if (sync.running) return { ok: false, count: 0, error: 'A sync is already running.' };
+    // Test hook: MSYNC_IMPORT_DIR skips the dialog (like MSYNC_EXPORT_DIR).
+    const r = process.env.MSYNC_IMPORT_DIR
+      ? { canceled: false, filePaths: [process.env.MSYNC_IMPORT_DIR] }
+      :
+      kind === 'files'
+        ? await dialog.showOpenDialog(win!, {
+            title: 'Import nNote notebooks',
+            properties: ['openFile', 'multiSelections'],
+            filters: [{ name: 'nNote notebooks', extensions: ['note', 'msync'] }],
+          })
+        : await dialog.showOpenDialog(win!, {
+            title: "Choose the SD card (or its nNote folder)",
+            properties: ['openDirectory'],
+            buttonLabel: 'Import from here',
+          });
+    if (r.canceled || !r.filePaths.length) return { ok: false, cancelled: true, count: 0 };
+    try {
+      const count = await sync.importFrom(r.filePaths, kind === 'files' ? 'bluetooth' : 'sdcard');
+      return { ok: count > 0, count, error: count ? undefined : 'No nNote notebook files (.note / .msync) were found there.' };
+    } catch (e) {
+      return { ok: false, count: 0, error: (e as Error).message };
+    }
+  });
+  ipcMain.handle(IPC.usbGet, () => usbStorage.status());
+  ipcMain.handle(IPC.usbImport, (_e, id: unknown) => usbStorage.importNow(typeof id === 'string' ? id : null));
+  usbStorage.onChange((s) => win?.webContents.send(IPC.usbStatus, s));
+  ipcMain.handle(IPC.importInbox, async (_e, choose: unknown) => {
+    let dir: string | null = null;
+    if (choose === true) {
+      const r = await dialog.showOpenDialog(win!, {
+        title: 'Folder where Bluetooth files are received',
+        properties: ['openDirectory', 'createDirectory'],
+        defaultPath: settings.get().importInbox ?? app.getPath('documents'),
+      });
+      if (r.canceled || !r.filePaths[0]) return settings.get();
+      dir = r.filePaths[0];
+    }
+    const next = settings.set({ importInbox: dir });
+    inbox.setDir(dir);
+    return next;
   });
   ipcMain.handle(IPC.search, (_e, q: unknown) => search.search(typeof q === 'string' ? q.slice(0, 500) : '', settings.get().textSource));
   ipcMain.handle(IPC.revealFile, (_e, p: unknown) => {
@@ -269,6 +360,8 @@ app.whenReady().then(() => {
   registerIpc();
   createWindow();
   devices.start();
+  inbox.setDir(settings.get().importInbox);
+  if (!AUDIT_FILE || process.env.MSYNC_AUDIT_USB) usbStorage.start();
   if (settings.get().ocrAuto && (!AUDIT_FILE || process.env.MSYNC_AUDIT_OCR)) setTimeout(() => ocr.enqueue(null, null), AUDIT_FILE ? 500 : 4000);
   // Agent/test hook: start a sync automatically once the device is seen.
   if (process.env.MSYNC_AUTOSYNC) {

@@ -13,7 +13,7 @@ cp "$here/scripts/monitor-sockets.ps1" "$W/"
 ( cd /mnt/c && powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$WW\\monitor-sockets.ps1" -Out "$WW\\sockets.json" -Seconds $((secs + 20)) >/dev/null 2>&1 ) &
 mon=$!
 sleep 4
-MSYNC_USER_DATA="$W/ud" MSYNC_AUTOSYNC=1 MSYNC_AUDIT_OCR=1 MSYNC_NET_AUDIT="$W/audit.json" MSYNC_AUDIT_MS=$((secs * 1000)) \
+MSYNC_USER_DATA="$W/ud" MSYNC_AUTOSYNC=1 MSYNC_AUDIT_OCR=1 MSYNC_AUDIT_USB=1 MSYNC_NET_AUDIT="$W/audit.json" MSYNC_AUDIT_MS=$((secs * 1000)) \
   timeout $((secs + 120)) "$here/scripts/run-win.sh" "--log-net-log=$WW\\netlog.json" >/dev/null 2>&1 || true
 wait "$mon"
 node - "$W" <<'NODE'
@@ -26,7 +26,7 @@ for (const e of JSON.parse(raw).events) { const p = e.params || {}; if (typeof p
 const blocked = audit.requests.filter((r) => !r.allowed).map((r) => r.url);
 const { DatabaseSync } = require('node:sqlite');
 const db = new DatabaseSync(`${W}/ud/library/library.db`, { readOnly: true });
-const sync = db.prepare('SELECT status, notebooks_new FROM sync_runs').all();
+const sync = db.prepare('SELECT source, status, notebooks_new FROM sync_runs').all();
 const ocr = db.prepare("SELECT count(*) n FROM page_ocr WHERE status='ok'").get().n;
 const list = Array.isArray(sockets) ? sockets : [sockets];
 console.log(`sync: ${JSON.stringify(sync)}  OCR pages: ${ocr}`);

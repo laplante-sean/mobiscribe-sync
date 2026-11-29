@@ -1,95 +1,220 @@
+<div align="center">
+
+<img src="desktop/build/icon.png" width="96" alt="" />
+
 # MobiScribe Sync
 
-Sync, view, and search your MobiScribe handwritten notebooks on your computer, **without ever putting the
-tablet on Wi-Fi and without the app ever touching the network**.
+**Sync, read, search and export your MobiScribe handwritten notebooks on your computer, without the tablet ever
+joining Wi-Fi and without the app ever touching the network.**
 
-Plug the MobiScribe in with a USB cable and press **Sync**. Every nNote notebook is copied to your computer, and
-you don't need to tap anything on the tablet. Bluetooth sync is planned for later.
+[![CI](https://github.com/laplante-sean/mobiscribe-sync/actions/workflows/ci.yml/badge.svg)](https://github.com/laplante-sean/mobiscribe-sync/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/laplante-sean/mobiscribe-sync?display_name=tag&sort=semver)](https://github.com/laplante-sean/mobiscribe-sync/releases/latest)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+![Platform: Windows](https://img.shields.io/badge/platform-Windows%20x64-0078D6)
+![Network connections: 0](https://img.shields.io/badge/network%20connections-0-success)
+
+<img src="docs/screenshots/library.png" width="860" alt="Library view with notebooks grouped by folder" />
+
+</div>
+
+Plug the MobiScribe in with a USB cable and press **Sync**. Every nNote notebook is copied to your computer, and you don't
+need to tap anything on the tablet. Don't want developer mode? Sync as a plain **USB storage** device, over **Bluetooth**,
+or with an **SD card** ([four ways to sync](#2-pick-a-way-to-sync)).
+
+| | |
+|---|---|
+| <img src="docs/screenshots/viewer.png" alt="Page viewer drawing a page from the pen data, with layers and both handwriting transcriptions" /> | <img src="docs/screenshots/search.png" alt="Search results matching both transcriptions" /> |
+| **Viewer:** pages drawn from the pen data (crisp at any zoom), layers, links, and both handwriting transcriptions side by side. | **Search:** across the tablet's and the app's transcriptions, titles, folders and memos. Hits are highlighted on the page. |
+
+## Features
+
+| | |
+|---|---|
+| **Sync** | [Four ways](#2-pick-a-way-to-sync): fully automatic over USB (adb), USB storage with no developer mode, Bluetooth, or SD card. New backups are imported automatically. |
+| **Never lose a note** | Every sync is a full snapshot; unchanged files are stored once. Notebooks deleted on the tablet are kept. |
+| **Library** | Folders, covers, page grid, bookmarks, notemarks, and the tablet's trash. |
+| **Viewer** | Vector rendering from the pen data, zoom and pan, page backgrounds, layers, clickable links. Light and dark themes (follows your system). |
+| **Handwriting text** | The MobiScribe's own conversion **and** this app's offline OCR, side by side. |
+| **Search** | Full text across both transcriptions, titles, folders and memos (Ctrl+K). |
+| **Export** | Vector PDF (tablet size, Letter or A4; optionally searchable), PNG (1–3×), Markdown, Word. |
+| **Issues** | Turn pages into a [GitHub, GitLab or Gitea issue](#send-notes-to-github-gitlab-or-gitea): text filled in, page picture ready to paste. Each folder can have its own default repository. |
 
 ## 100% offline, by design
 
 The desktop app **never makes a network connection, for any reason**. No cloud, no accounts, no telemetry, no update
-checks, no downloaded fonts or dictionaries. Your notes go from the tablet to your disk over the cable and nowhere else.
+checks, no downloaded fonts or dictionaries. Your notes go from the tablet to your disk and nowhere else.
 
-This isn't only a policy. It's enforced in several independent layers and checked by an automated test:
+This isn't only a policy. It's enforced in independent layers and checked by automated tests:
 
 - **No DNS, no routes out.** Chromium is started so that every hostname fails to resolve and any other traffic goes into a
-  dead proxy. Background, component-update, and sync networking are switched off.
+  dead proxy. Background, component-update and sync networking are switched off.
 - **Request firewall.** Every request the app makes is checked, and anything that isn't a local file is cancelled.
 - **Strict content policy.** The interface can only load its own bundled files.
 - **Nothing that phones home.** The spellchecker (which Electron normally downloads dictionaries for), auto-update, crash
-  upload, pop-ups, downloads, and permission requests are all disabled.
-- **No networking in Node either.** In the app's own processes, `fetch`, HTTP(S), TCP/TLS sockets and DNS are replaced
-  with functions that throw.
-- **No native code that phones home.** The handwriting model runs on ONNX Runtime's **WebAssembly** build, which is sandboxed
-  and can't open sockets. (The native Windows build was dropped after the audit below caught it opening an HTTPS connection.)
+  upload, pop-ups, downloads and permission requests are all disabled.
+- **No networking in Node either.** In the app's own processes, `fetch`, HTTP(S), TCP/TLS sockets and DNS throw.
+- **No native code that phones home.** The handwriting model runs on ONNX Runtime's **WebAssembly** build, which can't open
+  sockets. (The native Windows build was dropped after the audit below caught it opening an HTTPS connection.)
 - **Proven by test, at two levels:**
-  - `npm run test:netaudit` launches the app with Chromium's network log and fails on any non-local URL or DNS lookup.
+  - `npm run test:netaudit` (runs in CI) launches the app with Chromium's network log and fails on any non-local URL or DNS lookup.
   - `npm run audit:win` runs the **packaged Windows app** through a full sync and handwriting recognition while Windows
     itself records every TCP/UDP socket owned by any of the app's processes. It fails if even one appears. Result:
     **0 sockets, 0 URLs, 0 DNS lookups.**
 
-All JavaScript libraries are bundled at build time, so nothing is fetched at runtime.
+**New issue** (below) is the one feature that involves another server, and it's a hand-off: the app opens the issue page
+in **your browser**, and the browser connects, not the app. You review the issue and press Submit yourself.
 
-The app talks to the tablet with Google's `adb` tool over USB. That's a local cable connection, not the internet.
+The tablet companion app (for Bluetooth) requests **no Android permissions at all**, not even internet. CI checks that too.
 
-## Your notes are safe
+## Getting started
 
-- **Nothing is ever overwritten.** Every sync keeps a complete snapshot, and unchanged files are stored once, so history is cheap.
-- **Deleting a notebook on the tablet doesn't delete it here.** It moves to "Removed from tablet".
-- **The tablet is only read.** The app takes a standard Android backup of the notes app and never writes notebooks to the device.
+### 1. Install the app
 
-## Install (Windows)
+Download the latest **[release](https://github.com/laplante-sean/mobiscribe-sync/releases/latest)**:
 
-Run `MobiScribe-Sync-Setup-<version>.exe`, a per-user install that doesn't need admin rights. Or unzip
-`MobiScribe Sync-<version>-win.zip` anywhere and run `MobiScribeSync.exe`. The builds aren't code-signed, so Windows
-SmartScreen may ask you to confirm ("More info" → "Run anyway"). Your notes are stored in
-`%APPDATA%\MobiScribe Sync\library\`.
+- `MobiScribe-Sync-Setup-<version>.exe`: a per-user installer that doesn't need admin rights, or
+- `MobiScribe Sync-<version>-win.zip`: portable; unzip anywhere and run `MobiScribeSync.exe`.
 
-## Requirements
+The builds aren't code-signed, so Windows SmartScreen may ask you to confirm (**More info → Run anyway**). Each release
+lists SHA-256 checksums. Your notes are stored in `%APPDATA%\MobiScribe Sync\library\`.
 
-- Windows (development also runs under WSL2).
-- Google platform-tools (`adb`), for example `winget install Google.PlatformTools`. The app finds it automatically, or you
-  can set the path in Settings.
-- On the MobiScribe: USB debugging enabled and the computer authorized (the one-time "Allow USB debugging?" prompt).
-  The tablet should be unlocked while syncing.
+### 2. Pick a way to sync
 
-## Features
+| | Tablet setup | Each sync | Needs |
+|---|---|---|---|
+| **[1. USB, fully automatic](#1-usb-fully-automatic)** | Developer mode + USB debugging (once) | Plug in, press **Sync** | USB cable, `adb` |
+| **[2. Bluetooth](#2-bluetooth)** | Install the companion app, pair (once) | nNote **Backup all**, then **Send** in the app | Bluetooth on both |
+| **[3. SD card](#3-sd-card)** | Nothing | nNote **Backup all** to the card, put the card in the computer | A model with a card slot |
+| **[4. USB storage, no developer mode](#4-usb-storage-no-developer-mode)** | Nothing | Plug in, nNote **Backup all**; it's imported automatically | USB cable |
 
-| | Status |
-|---|---|
-| One-button USB sync with progress, history, and snapshots | ✅ |
-| Library by folder, with notebook covers, page grid, bookmarks, and notemarks | ✅ |
-| Light / dark theme (follows your system by default) | ✅ |
-| Crisp vector page rendering (drawn from the pen data) with zoom, pan, layers, and links | ✅ |
-| Export to PDF (vector; tablet size, Letter, or A4) and PNG (1–3×), whole notebook or page ranges | ✅ |
-| Handwriting text: the MobiScribe's own conversion **and** this app's offline OCR, side by side | ✅ |
-| Full-text search across both transcriptions, titles, folders and memos (Ctrl+K), with hits highlighted on the page | ✅ |
-| Export to Markdown / Word, and searchable PDF (invisible text layer), with your choice of transcription | ✅ |
-| Windows installer (and portable zip) | ✅ |
-| Bluetooth sync | Later |
+Everything ends up in the same library, and you can mix methods. Methods 2–4 use nNote's own **Backup all**, which writes one
+`<title>.note` file per notebook into an `nNote` folder (mirroring your folders). Importing the same backup again is
+safe: unchanged notebooks are skipped.
+
+> **nNote Backup:** in nNote, tap **Notes** → **☰** (top right) → **Backup all** → **OK**, with **Internal memory** selected (choose the SD card instead for method 3).
+> This saves every notebook, so you don't need to pick them one by one.
+
+## Ways to sync
+
+### 1. USB, fully automatic
+
+The only method where you don't touch nNote: the app reads nNote's data directly with a standard Android backup over
+`adb`, and confirms it on the tablet's screen by itself.
+
+**Get `adb`** (Android Platform Tools). The app finds it automatically, or you can set its path in **Settings**.
+
+- **Windows:** `winget install Google.PlatformTools`
+- **Debian / Ubuntu:** `sudo apt install adb`
+
+**Turn on USB debugging** (once). On a MobiScribe WAVE (other models are similar):
+
+1. Open **Settings → About**.
+2. Tap **Build number** 7 times. You'll see "You are now a developer".
+3. Go to **Settings → System → Developer options** and turn on **USB debugging**.
+4. Plug the tablet into the computer. On the tablet, accept **Allow USB debugging?** (tick **Always allow from this computer**).
+
+You can leave Wi-Fi off. USB debugging works over the cable only.
+
+**Sync:** open MobiScribe Sync. The tablet appears in the top bar (e.g. `WAVE · 87%`). Keep it unlocked and press
+**Sync**. The first sync of a full tablet takes about half a minute.
+
+### 2. Bluetooth
+
+A small tablet app sends your backup with Android's built-in Bluetooth file sharing. MobiScribe Sync imports whatever
+arrives in its **Bluetooth inbox** folder. The tablet app requests no permissions at all.
+
+<img src="docs/screenshots/import.png" width="640" alt="Import dialog: USB storage, SD card, files, and Bluetooth inbox" />
+
+**One-time setup**
+
+1. Download `MobiScribe-Sync-Companion-<version>.apk` from the [release](https://github.com/laplante-sean/mobiscribe-sync/releases/latest)
+   and install it on the tablet, either way:
+   - with adb: `adb install MobiScribe-Sync-Companion-<version>.apk`, or
+   - copy the APK to the tablet over USB (method 4's connection), open it in the tablet's file manager, and allow
+     **Install unknown apps** when asked.
+2. **Pair** the tablet and computer: on the tablet, **Settings → Bluetooth**; on Windows, **Settings → Bluetooth & devices → Add device**.
+3. In MobiScribe Sync, **Import → Bluetooth inbox → Choose folder…** and pick the folder where Windows saves received files
+   (you choose it when receiving; your Documents folder is a good choice).
+4. Open the companion app on the tablet, tap **Choose nNote folder**, and select the **nNote** folder.
+
+**Each time**
+
+1. In **nNote**, tap **Notes** → **☰** (top right) → **Backup all** → **OK** (with **Internal memory** selected).
+2. On Windows: **Settings → Bluetooth & devices → Send or receive files via Bluetooth → Receive files**.
+3. On the tablet: open **MobiScribe Sync** and tap **Send to computer via Bluetooth**, then pick your computer.
+4. When Windows asks where to save, choose your **Bluetooth inbox** folder. MobiScribe Sync imports the notebooks automatically.
+
+By default the companion app sends only notebooks that changed since the last send.
+
+### 3. SD card
+
+For MobiScribe models with a card slot.
+
+1. In **nNote**, tap **Notes** → **☰** (top right) → **Backup all**, choose the **SD card** as the location, and tap **OK**.
+2. Put the card in your computer. MobiScribe Sync detects the card's `nNote` folder and imports it automatically. If it
+   doesn't, use **Import → Choose folder…** and pick the card (or its `nNote` folder).
+
+### 4. USB storage (no developer mode)
+
+No developer mode, no `adb`, no tablet app: the tablet is just a USB device, like a phone you copy photos from.
+
+1. Plug the tablet into the computer. If the tablet asks what the USB connection is for, choose **File transfer**.
+2. In **nNote**, tap **Notes** → **☰** (top right) → **Backup all** → **OK** (with **Internal memory** selected).
+3. That's it. While MobiScribe Sync is open, it checks for the tablet every few seconds. When it sees a new backup in the
+   tablet's `nNote` folder, it copies and imports it. The top bar shows `WAVE · USB storage`, and **Import** shows what was
+   found, with an **Import now** button and a switch to turn automatic import off.
+
+On Windows this goes through the tablet's standard file-transfer connection (MTP), the same one File Explorer uses; on Linux,
+through GVFS. Like everything else in the app, it never uses the network.
+
+## Send notes to GitHub, GitLab or Gitea
+
+Turn meeting notes or design sketches into an issue: open a notebook or page and press **New issue…**.
+
+<img src="docs/screenshots/issue.png" width="520" alt="New issue dialog: destination, pages, transcription, title and description" />
+
+1. **Send to:** pick a repository. Add one with **Add…** (GitHub, GitLab or a self-hosted Gitea/GitLab: server address and
+   `owner/repo` or `group/project`, plus optional labels). Each nNote folder remembers its own default, so for example
+   *Work* notes go to GitLab and *Game design* notes to Gitea. Subfolders follow their parent.
+2. **Pages:** this page, a range such as `2-4, 7`, or the whole notebook.
+3. **Text from:** the MobiScribe's transcription or this app's. The first handwritten line becomes the title, and every
+   page's text becomes the description. Both can be edited.
+4. **Open in GitLab** (or GitHub, Gitea): your browser opens the repository's **New issue** page with everything filled in,
+   and a picture of the pages is on your clipboard. Click in the description, press **Ctrl+V** to attach it, then **Submit**.
+
+Up to 6 pages are copied as one picture; for more, copy pages one at a time from the dialog. If the text is too long to
+fill in through the browser, the dialog gives you a **Copy text** button.
+
+MobiScribe Sync doesn't store tokens or passwords and never connects to the server. You're signed in to GitHub, GitLab
+or Gitea in your browser as usual. Manage repositories in **Settings → Issue trackers**.
 
 ## Handwriting recognition
 
 Two transcriptions per page, shown as tabs in the viewer:
-- **MobiScribe**: the tablet's own conversion (MyScript, done on the tablet and synced along with the notes).
-- **This app**: offline OCR on your computer using Microsoft's TrOCR model (MIT). The model ships with the app,
-  is never downloaded at runtime, and runs in a background thread after each sync.
 
-On a hand-checked sample of 168 words, the tablet's own conversion was more accurate: 15% word errors versus 37%.
-It sees the pen strokes as they were written, while TrOCR only sees a picture of each line. The default
-transcription is a setting.
+- **MobiScribe:** the tablet's own conversion (MyScript, done on the tablet and synced along with the notes).
+- **This app:** offline recognition on your computer with Microsoft's TrOCR model (MIT). The model ships with the app,
+  is never downloaded at runtime, and runs in the background after each sync.
+
+On a hand-checked sample of 168 words, the tablet's own conversion was more accurate (15% word errors vs. 37%). It
+sees the pen strokes as they were written, while TrOCR only sees a picture of each line. You choose the default
+transcription in Settings, and every text export lets you pick.
 
 ## Development
 
 ```bash
 cd desktop
-npm install            # also fetches the OCR model once (~240 MB, hash-verified) into resources/models/
+npm install            # also fetches the OCR model once (~240 MB, SHA-256 verified) into resources/models/
 npm run dev            # run the app with hot reload
 npm test               # unit tests
 npm run test:netaudit  # build + prove the app makes no network requests
-npm run dist           # Windows installer + zip in desktop/dist/ (works from WSL; see AGENTS.md)
-npm run audit:win      # from WSL, tablet connected: OS-level network audit of the packaged app
+npm run dist           # Windows installer + zip in desktop/dist/
 ```
 
-Project notes, the reverse-engineered nNote file format, and progress are in [AGENTS.md](AGENTS.md) and [docs/](docs/).
+The companion app is a plain Gradle project in [`android/`](android/) (`gradle -p android assembleRelease`). See
+[docs/development.md](docs/development.md) for building from WSL, the Windows network audit and the release process,
+and [docs/nnote-format.md](docs/nnote-format.md) for the reverse-engineered nNote file format.
+
+## License
+
+[MIT](LICENSE). Not affiliated with MobiScribe or nNote.

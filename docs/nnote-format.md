@@ -141,3 +141,25 @@ point × pointCount: float x · float y · float pressure(0..1) · float tiltA �
 - Inserted images (not sampled), and the unknown bytes in the text, line and link records.
 - The exact order of the object lists (the generic parser makes this non-blocking).
 - Pencil grain and the `ff666666` texture are cosmetic.
+
+## nNote's own backup: `<title>.note` files ✅
+nNote's **Backup** (to internal storage or an SD card) writes one file per notebook to `nNote/<folder>/<title>.note`, mirroring
+nNote's folders. Each file is a **plain POSIX tar of `notebook_<uuid>/…`**: the same files as in the app's private storage
+(index, page, PageInfo, layers, OcrResult, PNG previews). There's no database. The title, dates and orientation come from
+the `index` tail:
+
+```
+int version (8) · int n · UTF pageUuid × n
+int currentPage            # last viewed page (0-based)
+UTF title
+long createTime · long modifiedTime   # ms
+UTF notebookUuid
+int 1 · int 0 · int 0 · int 0
+byte landscape             # 1 = landscape
+2 bytes ? · UTF currentPageUuid · …
+```
+`parseIndexMeta()` in `desktop/src/main/nnote/format.ts` reads it. The folder comes from the file's path under `nNote/`.
+
+## Companion-app bundle: `*.msync`
+A tar of `nNote/<folder>/<title>.note` entries (GNU long names for paths over 100 bytes), written by the Android
+companion app and imported by the desktop app (`notesFromBundle()`).

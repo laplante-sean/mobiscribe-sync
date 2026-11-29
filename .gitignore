@@ -3,3 +3,7 @@ node_modules/
 *.tsbuildinfo
 desktop/resources/models/
 dist/
+
+# Local agent notes (contain machine-specific paths and personal info)
+AGENTS.md
+CLAUDE.md

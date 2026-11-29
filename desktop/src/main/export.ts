@@ -42,7 +42,7 @@ export class ExportService {
   }
 
   /** Text for each page from the chosen source; recognizes pages first if this app's text is missing/outdated. */
-  private async texts(req: ExportRequest, pageIds: string[], onProgress: (p: ExportProgress) => void): Promise<Map<string, { text: string; lines: OcrLine[] | null }>> {
+  async texts(req: Pick<ExportRequest, 'notebookUuid' | 'textSource'>, pageIds: string[], onProgress: (p: ExportProgress) => void): Promise<Map<string, { text: string; lines: OcrLine[] | null }>> {
     const out = new Map<string, { text: string; lines: OcrLine[] | null }>();
     if (req.textSource === 'device') {
       const all = new Map(this.library.pages(req.notebookUuid).map((p) => [p.uuid, p]));
@@ -69,8 +69,14 @@ export class ExportService {
     return out;
   }
 
+  /** One page as a PNG (1× = tablet resolution), e.g. for the clipboard. */
+  async pagePng(notebookUuid: string, pageUuid: string, background: boolean, scale = 1): Promise<Buffer | null> {
+    const inp = this.pages.exportInput(notebookUuid, pageUuid, 'p0_', background);
+    return inp ? this.renderPng(inp, scale) : null;
+  }
+
   /** Resolve the request to page indices + a default file name (used for the save dialog). */
-  plan(req: ExportRequest): { pageIds: string[]; idx: number[]; baseName: string } {
+  plan(req: Pick<ExportRequest, 'notebookUuid' | 'range'>): { pageIds: string[]; idx: number[]; baseName: string } {
     const nb = this.library.snapshot().notebooks.find((n) => n.uuid === req.notebookUuid);
     if (!nb) throw new Error('Notebook not found.');
     const all = this.library.pages(req.notebookUuid);

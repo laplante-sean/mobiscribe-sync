@@ -12,6 +12,6 @@ if command -v rsync >/dev/null; then rsync -a --delete "$here/dist/win-unpacked/
 exe="$win_tmp/MobiScribeSync.exe"
 wslenv=""
 for v in MSYNC_USER_DATA MSYNC_SCREENSHOT MSYNC_NET_AUDIT MSYNC_EXPORT_DIR; do [[ -n "${!v:-}" ]] && wslenv+="$v/p:"; done
-for v in MSYNC_AUDIT_MS MSYNC_AUTOSYNC MSYNC_AUDIT_OCR MSYNC_SCREENSHOT_JS MSYNC_WINDOW_SIZE; do [[ -n "${!v:-}" ]] && wslenv+="$v:"; done
+for v in MSYNC_AUDIT_MS MSYNC_AUTOSYNC MSYNC_AUDIT_OCR MSYNC_AUDIT_USB MSYNC_SCREENSHOT_JS MSYNC_WINDOW_SIZE; do [[ -n "${!v:-}" ]] && wslenv+="$v:"; done
 cd /mnt/c   # Windows process needs a Windows-native cwd
 WSLENV="${wslenv}${WSLENV:-}" exec "$exe" "$@"

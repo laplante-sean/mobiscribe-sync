@@ -82,7 +82,7 @@ describe('SearchIndex', () => {
     expect(index.search('gitlab', 'device').hits[0]!.matches.map((m) => m.source)).toEqual(['device', 'app']);
     // Only this app's text has "Travers"; only the tablet's has "Alex".
     expect(index.search('travers', 'device').hits.map((h) => h.matches.map((m) => m.source))).toEqual([['app']]);
-    expect(index.search('travis', 'device').hits.map((h) => h.matches.map((m) => m.source))).toEqual([['device']]);
+    expect(index.search('alex', 'device').hits.map((h) => h.matches.map((m) => m.source))).toEqual([['device']]);
   });
 
   it('titles and folders are searchable; junk is not indexed; app text updates replace old text', () => {
