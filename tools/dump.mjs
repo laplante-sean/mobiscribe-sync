@@ -23,10 +23,20 @@ let problems = 0;
 for (const dir of listNotebookDirs(path.join(app, 'f'))) {
   const nb = loadNotebook(dir);
   const m = meta.get(nb.id) || {};
-  const strokes = nb.pages.reduce((a, p) => a + p.layers.reduce((b, l) => b + (l.strokes?.length || 0), 0), 0);
-  console.log(`${m.isDeleted ? '[deleted] ' : ''}${m.bookPath ?? '?'}${m.bookTitle ?? nb.id}  pages=${nb.pages.length} strokes=${strokes}`);
+  const sum = (f) => nb.pages.reduce((a, p) => a + p.layers.reduce((b, l) => b + (f(l) || 0), 0), 0);
+  console.log(`${m.isDeleted ? '[deleted] ' : ''}${m.bookPath ?? '?'}${m.bookTitle ?? nb.id}  pages=${nb.pages.length} strokes=${sum((l) => l.strokes?.length)} objects=${sum((l) => l.objects?.length)}`);
   nb.pages.forEach((p, i) => {
+    if (p.page?.error) { problems++; console.log(`   p${i + 1} page error: ${p.page.error}`); }
     for (const l of p.layers) if (l.error) { problems++; console.log(`   p${i + 1} layer error: ${l.error}`); }
+    const objs = p.layers.flatMap((l) => l.objects || []);
+    const info = [
+      p.page?.backgroundId ? `bg=${p.page.backgroundId}` : '',
+      p.layers.length > 1 ? `layers=${p.layers.length}` : '',
+      objs.length ? `objects=${objs.map((o) => o.type).join(',')}` : '',
+      p.page?.marks?.length ? `marks=${JSON.stringify(p.page.marks.map((k) => k.text))}` : '',
+      p.page?.links?.length ? `links->${p.page.links.map((l) => l.targetPage.slice(0, 8)).join(',')}` : '',
+    ].filter(Boolean).join(' ');
+    if (info) console.log(`   p${i + 1} ${info}`);
     const text = p.ocr ? Object.values(p.ocr)[0]?.[0] : null;
     if (text) console.log(`   p${i + 1} ocr: ${JSON.stringify(text.slice(0, 80))}`);
     if (renderSvg) {

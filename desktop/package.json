@@ -1,0 +1,41 @@
+{
+  "name": "mobiscribe-sync",
+  "productName": "MobiScribe Sync",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Offline sync, viewer, OCR and export for MobiScribe nNote notebooks. Makes no network connections.",
+  "main": "./out/main/index.js",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "electron-vite build",
+    "start": "electron-vite preview",
+    "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
+    "test": "vitest run",
+    "test:netaudit": "npm run build && vitest run --config vitest.audit.config.mts",
+    "fetch-models": "node scripts/fetch-models.mjs",
+    "postinstall": "node scripts/fetch-models.mjs",
+    "dist": "npm run build && node scripts/dist.mjs",
+    "dist:dir": "npm run build && node scripts/dist.mjs --dir",
+    "audit:win": "scripts/audit-win.sh"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0",
+    "electron-vite": "^6.0.0",
+    "fflate": "^0.8.3",
+    "rcedit": "^5.0.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.0",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "docx": "^9.16.2",
+    "onnxruntime-web": "^1.31.1"
+  }
+}

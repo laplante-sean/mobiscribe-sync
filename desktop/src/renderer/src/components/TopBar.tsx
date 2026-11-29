@@ -1,0 +1,118 @@
+import { useEffect, useRef } from 'react';
+import type { DeviceStatus, SyncProgress } from '../../../shared/types';
+
+const STATE_LABEL: Record<DeviceStatus['state'], string> = {
+  'adb-missing': 'adb not found',
+  'no-device': 'No device',
+  unauthorized: 'Allow USB debugging on the tablet',
+  offline: 'Device offline',
+  multiple: 'More than one device',
+  connected: 'Connected',
+};
+
+const BUSY: SyncProgress['stage'][] = ['preparing', 'confirming', 'transferring', 'indexing'];
+export const isSyncing = (p: SyncProgress | null): boolean => !!p && BUSY.includes(p.stage);
+
+export function TopBar(props: {
+  device: DeviceStatus | null;
+  progress: SyncProgress | null;
+  onSettings: () => void;
+  query: string;
+  onQuery: (q: string) => void;
+  onSearchFocus: () => void;
+  canSearch: boolean;
+}): React.JSX.Element {
+  const inputRef = useRef<HTMLInputElement>(null);
+  // Ctrl/⌘+K or Ctrl/⌘+F focuses search.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent): void => {
+      if ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'f')) {
+        e.preventDefault();
+        inputRef.current?.focus();
+        inputRef.current?.select();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+  const { device, progress } = props;
+  const syncing = isSyncing(progress);
+  const canSync = device?.state === 'connected' && !device.locked && !syncing;
+  const why =
+    device?.state !== 'connected'
+      ? 'Connect the tablet over USB to sync'
+      : device.locked
+        ? 'Unlock the tablet to sync'
+        : syncing
+          ? 'Sync in progress'
+          : 'Copy all notebooks from the tablet';
+  return (
+    <header className="topbar">
+      <div className="brand">
+        <span className="brand-mark" aria-hidden />
+        MobiScribe Sync
+      </div>
+      {props.canSearch && (
+        <div className="search-box">
+          <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden>
+            <circle cx="7" cy="7" r="5" fill="none" stroke="currentColor" strokeWidth="1.6" />
+            <path d="M11 11l3.5 3.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+          </svg>
+          <input
+            ref={inputRef}
+            type="search"
+            value={props.query}
+            placeholder="Search notes (Ctrl+K)"
+            onChange={(e) => props.onQuery(e.target.value)}
+            onFocus={props.onSearchFocus}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') {
+                props.onQuery('');
+                e.currentTarget.blur();
+              }
+            }}
+            spellCheck={false}
+            aria-label="Search notes"
+            data-testid="search-input"
+          />
+        </div>
+      )}
+      <div className="topbar-right">
+        <DevicePill device={device} />
+        <button className="sync-btn" disabled={!canSync} title={why} onClick={() => void window.msync.startSync()} data-testid="sync-btn">
+          <SyncIcon spinning={syncing} />
+          {syncing ? 'Syncing…' : 'Sync'}
+        </button>
+        <button className="icon-btn" title="Settings" aria-label="Settings" onClick={props.onSettings}>
+          ⚙
+        </button>
+      </div>
+    </header>
+  );
+}
+
+function DevicePill({ device }: { device: DeviceStatus | null }): React.JSX.Element {
+  if (!device) return <span className="pill pill-muted">Checking…</span>;
+  const tone = device.state === 'connected' ? (device.locked ? 'warn' : 'ok') : device.state === 'no-device' ? 'muted' : 'warn';
+  const parts: string[] = [];
+  if (device.state === 'connected') {
+    parts.push(device.model ?? 'Device');
+    if (device.batteryPercent != null) parts.push(`${device.batteryPercent}%${device.charging ? ' ⚡' : ''}`);
+    if (device.locked) parts.push('locked');
+  } else parts.push(STATE_LABEL[device.state]);
+  return (
+    <span className={`pill pill-${tone}`} title={device.error ?? device.serial ?? ''} data-testid="device-pill">
+      <span className="dot" />
+      {parts.join(' · ')}
+    </span>
+  );
+}
+
+function SyncIcon({ spinning }: { spinning: boolean }): React.JSX.Element {
+  return (
+    <svg className={spinning ? 'spin' : ''} width="14" height="14" viewBox="0 0 16 16" aria-hidden>
+      <path d="M13.5 8a5.5 5.5 0 0 1-9.4 3.9M2.5 8a5.5 5.5 0 0 1 9.4-3.9" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+      <path d="M12.2 1.6v2.8H9.4M3.8 14.4v-2.8h2.8" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}

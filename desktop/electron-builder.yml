@@ -1,0 +1,54 @@
+# Windows build. Run from WSL or Windows: `npm run dist` (installer + zip) or `npm run dist:dir` (unpacked only).
+# NO auto-update and NO publish target: the app never contacts anything. Downloads below happen at BUILD time only
+# (Electron runtime + NSIS for the build machine).
+appId: local.mobiscribe.sync
+productName: MobiScribe Sync
+copyright: Personal use
+directories:
+  output: dist
+  buildResources: build
+files:
+  - out/**
+  - package.json
+  - "!**/*.map"
+  # OCR runs on ONNX Runtime WebAssembly (NOT the native onnxruntime-node: on Windows its DLL opened an outbound
+  # HTTPS connection). Ship only the Node build + the one WASM variant it uses.
+  - "!node_modules/onnxruntime-web/dist/**"
+  - node_modules/onnxruntime-web/dist/ort.node.min.js
+  - node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.mjs
+  - node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm
+  - "!node_modules/onnxruntime-web/lib/**"
+asar: true
+asarUnpack:
+  # The OCR worker and the WASM runtime (which starts its own worker threads from its .mjs) load from real files.
+  - node_modules/onnxruntime-web/**
+  - node_modules/onnxruntime-common/**
+  - out/main/worker-*.js
+extraResources:
+  - from: resources/models
+    to: models
+    filter: ["**/*"]
+npmRebuild: false
+nodeGypRebuild: false
+publish: null
+electronLanguages: [en-US]
+win:
+  icon: build/icon.ico
+  executableName: MobiScribeSync
+  # rcedit normally runs under Wine on Linux; our afterPack hook runs the real Windows rcedit via WSL interop instead.
+  signAndEditExecutable: false
+  target:
+    - target: nsis
+      arch: [x64]
+    - target: zip
+      arch: [x64]
+nsis:
+  differentialPackage: false # block maps only matter for auto-update, which this app never does
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: MobiScribe Sync
+  artifactName: MobiScribe-Sync-Setup-${version}.${ext}
+afterPack: scripts/after-pack.cjs

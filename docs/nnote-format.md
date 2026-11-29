@@ -1,130 +1,143 @@
 # nNote on-disk format (MobiScribe WAVE, `ntx.note2` v9.0.4)
 
-Reverse-engineered from real data (Phase 0, 2026-11-28). **Not** from decompiled source: jadx was
-not run. Everything is big-endian Java `DataOutputStream` encoding:
-`int` = 4 bytes, `float` = IEEE-754 4 bytes, `UTF` = u16 length + modified-UTF-8 bytes, `bool` = 1 byte.
+Reverse-engineered from real data plus a calibration notebook (2026-11-28). **Not** from decompiled
+source: jadx was not run. Everything is big-endian Java `DataOutputStream` encoding:
+`int` = 4 bytes, `long` = 8, `float` = IEEE-754 4 bytes, `UTF` = u16 length + modified-UTF-8 bytes, `byte`/`bool` = 1.
 
 Reference implementation: [`tools/lib/nnote.mjs`](../tools/lib/nnote.mjs).
 Status markers: ✅ verified against device renders · 🟡 provisional (few samples) · ❓ unknown.
 
-## Getting the data
+## ⚠️ Coordinate system ✅
+**All coordinates (strokes, shapes, text, tables, links) are normalized by the page HEIGHT on both axes.**
+- Portrait (1404×1872 px): `px = x * 1872`, `py = y * 1872`. x ranges 0..0.75.
+- Landscape (1872×1404 px): `px = x * 1404`, `py = y * 1404`. x ranges 0..1.333.
 
-Notebooks live in nNote's private dir `/data/user/0/ntx.note2/`, which no other app or the adb shell can read.
-nNote has `allowBackup=true` and `targetSdk=30`, so **`adb backup -noapk ntx.note2`** includes it. ✅
+Phase 0 wrongly assumed `x * width`. That squashed everything 25% horizontally, and nobody noticed until the calibration overlay.
 
-- Android shows a confirmation activity (`com.android.backupconfirm`). Its buttons report `[0,0][0,0]`
-  bounds in `uiautomator dump`, so tapping by bounds doesn't work. **Keyboard focus does**: send
-  `KEYCODE_TAB` until `com.android.backupconfirm:id/button_allow` has `focused="true"`, then
-  `KEYCODE_ENTER`. Focus order: password field → deny → allow. ✅
-- Leave the password empty: the stream is then `none` encryption.
-- A device locked with a keyguard blocks this. The device in use has no lock screen.
-- About 20 s for a 10 MB backup over USB.
+## Getting the data ✅
+Notebooks live in nNote's private dir `/data/user/0/ntx.note2/`. nNote has `allowBackup=true` and `targetSdk=30`, so
+`adb backup -noapk ntx.note2` includes it.
+- Android shows a confirmation activity (`com.android.backupconfirm`). Its buttons report `[0,0][0,0]` bounds in
+  `uiautomator dump`, so press `KEYCODE_TAB` until `…:id/button_allow` has `focused="true"`, then press `KEYCODE_ENTER`.
+  Focus order: password field → deny → allow.
+- Leave the password empty (encryption `none`). A keyguard (lock screen) would block this.
+- About 22 s for 11 MB.
 
-### `.ab` container ✅
-```
-"ANDROID BACKUP\n" "5\n" "1\n" "none\n"   # magic, version, compressed, encryption
-<zlib stream>                               # inflates to a POSIX tar
-```
-Tar layout (under `apps/ntx.note2/`):
+### `.ab` container
+`"ANDROID BACKUP\n5\n1\nnone\n"` followed by a zlib stream that inflates to a POSIX tar. Paths are under `apps/ntx.note2/`:
 | path | content |
 |---|---|
-| `_manifest` | backup manifest |
-| `db/NoteFolderPathList` | SQLite (Room) DB: notebooks and folders ✅ |
+| `db/NoteFolderPathList` | SQLite (Room): notebooks and folders |
 | `sp/ntx.note2_preferences.xml` | app prefs (pen settings, current folder) |
-| `f/recentNote.json` | recent notebooks with title, path, size, first page ✅ |
-| `f/MemoTag.json`, `f/StarTag.json`, `f/quickDateNote.json` | tag maps (empty so far) ❓ |
-| `f/notebook_<bookUuid>/…` | one dir per notebook (below) |
-| `ef/attachments/` | external-files attachments (empty so far) ❓ |
+| `f/recentNote.json` | recent notebooks (title, path, size, first page) |
+| `f/StarTag.json` | **bookmarks**: `{StarTagDataMap:{<bookUuid>:[{BookName,BookUUID,Memo,Page(0-based),PageUUID}]}}` ✅ |
+| `f/MemoTag.json` | **notemarks**: `{MemoTagDataMap:{<bookUuid>:[{…,Memo,Page,PageUUID,tagNameList}]}}` ✅ |
+| `f/quickDateNote.json` | `DateNoteDataMap` (empty) ❓ |
+| `f/notebook_<bookUuid>/…` | one dir per notebook |
+| `ef/attachments/` | inserted images (empty so far) ❓ |
 
 ## SQLite `NoteFolderPathList` ✅
 - `BookList(bookUuid PK, folderId, bookPath, bookTitle, isLandscape, createTime ms, modifiedTime ms, isDeleted)`.
-  `bookPath` is the folder path like `/Work/`. `isDeleted=1` means it's in the recycle bin (folder `RECYCLE/`).
-- `FolderList(id, fullPath, folderName, createTime, modifiedTime)`. The full folder path is `fullPath + folderName`.
-  The special folders are `/` (root), `RECYCLE/`, and `CALENDAR/`.
+  `bookPath` is like `/Work/`. `isDeleted=1` means it's in the recycle bin.
+- `FolderList(id, fullPath, folderName, createTime, modifiedTime)`. Special folders: `/`, `RECYCLE/`, `CALENDAR/`.
 - `RecycleList(id, recycleDataJson, deleteTime, type, title, restorePath, size)`.
 
 ## Notebook directory `notebook_<bookUuid>/`
 | file | meaning |
 |---|---|
-| `index` | ordered page list ✅ (and more metadata ❓) |
-| `page_<pageUuid>.page` | per-page settings: background template, aspect 🟡 |
-| `PageInfo_<pageUuid>.PageInfo` | the page's layer list ✅ |
-| `layer_<layerUuid>.layer` | **vector ink** ✅ |
-| `OcrResult_<pageUuid>.json` | MyScript OCR text done on the device ✅ |
-| `fastShow_<pageUuid>.png` | 1404×1872 RGBA full composite (background + ink) ✅ |
-| `strokeView_<layerUuid>.png`, `layerView_…` | ink-only renders of a layer, RGBA ✅ |
-| `t*` prefixed PNGs | thumbnail/temporary variants (same size) |
+| `index` | ordered page list ✅ |
+| `page_<pageUuid>.page` | page settings: marks, background, orientation, memo, links ✅ |
+| `PageInfo_<pageUuid>.PageInfo` | the page's layers ✅ |
+| `layer_<layerUuid>.layer` | vector content ✅ |
+| `OcrResult_<pageUuid>.json` | on-device MyScript OCR `{"en_US":[text, tsString]}` ✅ |
+| `fastShow_<pageUuid>.png` | full page composite, dithered, RGBA, page size ✅ |
+| `strokeView_<layerUuid>.png` | **strokes only** of a layer (no shapes or text), RGBA ✅ |
+| `layerView_…`, `t*` PNGs | other caches |
 | `custom_bg_mapping.json` | `{}` so far ❓ |
 
-### `index` ✅ (first part)
-```
-int  version          # 8 seen; one older/deleted notebook has a different layout after this
-int  pageCount
-UTF  pageUuid × pageCount   # display order
-...  title UTF, createTime long, modifiedTime long, notebook uuid, ...   (❓ not needed, the DB has these)
-```
+### `index` ✅
+`int version(8) · int pageCount · UTF pageUuid × pageCount` (display order) · … (title etc. ❓; use the DB instead).
 
 ### `PageInfo_<page>.PageInfo` ✅
-```
-int layerCount
-UTF layerUuid × layerCount   # bottom → top (assumed; only 1 layer seen)
-UTF activeLayerUuid
-```
+`int layerCount · UTF layerUuid × n` (bottom → top, verified with 3 layers) `· UTF activeLayerUuid`.
 
-### `page_<page>.page` 🟡 (108 bytes)
+### `page_<page>.page` ✅
 ```
-int  version (0x12)
-UTF  pageUuid
-int  1, int 0, int 0, int 0
-int  backgroundId     # template id: 0, 0x0b, 0x0c, 0x0e, 0x45, 0x49, 0x4d seen
-int  0
-byte 0
-float aspect          # width/height: 0.75 portrait, 1.3333 landscape
-...  int, int, UTF ("na" or ""), zeros, UTF createTime (decimal ms string), int
+int   version (0x12)
+UTF   pageUuid
+int   1
+int   markCount
+  mark × markCount: int kind(1) · UTF text ("*" = bookmark, else the notemark memo) · long timeMs · int 0
+int   0 · int 0
+int   backgroundId        # see table below
+int   0 · byte 0
+float aspect              # 0.75 portrait, 1.3333 landscape
+int   0 · UTF tag ("na" or "", ❓) · int 0
+UTF   memo                # notemark memo text, or ""
+int   0
+UTF   createTime          # decimal ms as a string
+int   linkCount
+  link × linkCount:
+    int kind(1) · int 0x17 ❓
+    float l, r, t, b                  # hotspot rect (normalized by page height)
+    UTF linkId · UTF targetPageUuid · UTF label ("")
+    int textSize(16) · u32 color · int 0
 ```
-The background templates are vector drawables in the APK (`res/drawable*/vector_page_bg_*.xml`,
-binary XML). The id → drawable mapping is ❓.
+Background ids seen: `0` blank, `2` graph, `5` lines, `11` TODO, `12` meeting, `14` lines with date,
+`69` blue notepad cover, `73`, `76` (landscape cover), `77` (covers). The device doesn't draw links in `fastShow`.
+
+**Rendering backgrounds** ✅: no id → artwork mapping is needed. Take `fastShow_<page>.png`, mask out the ink
+(the union of the page's `strokeView_*` alpha **plus** our own vector render of shapes and text, dilated a
+few px), and inpaint the holes. This gives an exact background for every template and cover, including
+custom ones. It's verified on covers, graph, lines, meeting, TODO and landscape (see `tools/` for the approach; it'll be ported in Phase 3).
 
 ### `layer_<layer>.layer` ✅
 ```
 int   version (1)
 UTF   layerUuid
-UTF   name ("Layer1")
+UTF   name ("Layer1", "Layer2", …)
 bool  visible
-int × 3  unknown list counts (always 0 so far) ❓   -> the parser fails loudly if non-zero
-int   shapeCount
-  shape × shapeCount 🟡 (34 bytes; one sample, a straight line):
-    int type (2) · u32 color ARGB · int thickness · int style (5)
-    float x1, y1, x2, y2 (normalized) · byte, byte
-int × 4  unknown list counts (always 0 so far) ❓   -> fails loudly if non-zero
-int   strokeCount
-  stroke × strokeCount:
-    int kind        # always 4
-    u32 color       # ARGB, e.g. 0xff000000. Values with alpha 0 (0x67, 0x69, 0x6d) are NOT ARGB (see below)
-    int thickness   # 2, 6, 7, 8, 15 seen (pen size setting)
-    int penType     # always 1 so far
-    int pointCount
-    int stride      # always 20 (bytes per point)
-    point × pointCount: float x, float y, float pressure, float a, float b
+…     8 object lists (each: int count + records)   🟡 order not fully pinned down (see below)
+int   strokeCount + stroke × strokeCount           # always last, runs exactly to EOF
 ```
-- `x`, `y` are normalized 0..1 of page width and height (portrait 1404×1872 px). Verified pixel-exact against `strokeView_*.png`. ✅
-- `pressure` is 0..1. It ramps up at the start of a stroke and drops at the end. ✅
-- `a`, `b` are constant within a stroke: a ≈ 0.38–0.76, b ≈ 1.6–1.8. Probably pen tilt/orientation in radians. Not needed for rendering. 🟡
-- The file ends exactly after the last stroke, so the parser checks there are no trailing bytes. ✅
-- The eraser removes or splits strokes in the file. Nothing erased shows up.
+**Object list order** 🟡: in a shapes layer the counts were `[0, 0, 0, line, rect, oval, triangle, 0]`. In the
+text+table layer they were `[0, text, 0, 0, 0, 0, table]` (one fewer list), which is inconsistent. The parser therefore reads
+lists generically. Each record is self-describing, and the stroke list is recognized because it parses exactly to EOF.
+An unknown record throws `UnsupportedFormat`, and the app should fall back to the `fastShow` PNG.
 
-#### Open items
-- **Alpha-0 colors** (`0x00000067`, `0x69`, `0x6d`): they render on the device as dark purple, navy, and dark
-  grey with what looks like a heavier or filled brush. They are probably a palette index or a different tool (brush/marker).
-  Plan: a calibration notebook with one stroke per tool and color.
-- **Stroke width curve**: the device renders thicker than `thickness × 0.6 × (0.5 + pressure)`. Calibrate in Phase 3.
-- **Unknown lists** (3 before shapes, 4 after): likely images, text boxes, and other insertables. Need samples.
-- **Shapes**: only a straight line has been seen. Rectangles, circles, and so on need samples.
-- **Background templates**: decide between mapping ids to our own SVG renditions of lines/grid/dots, or extracting from the device `fastShow` PNG.
+**Object records** ✅ (each verified against the device render):
+| object | layout |
+|---|---|
+| text box | `int 2 · int 4 · float l,r,t,b · UTF text · int size · u32 color · byte bold · byte italic · byte ? · byte ?` |
+| shape header | `int a · u32 color · int thickness · int shapeId`, then by id: |
+| line (5) | `float x1,y1,x2,y2 · byte ? · byte ?` (probably arrowheads) |
+| rectangle (10) | `float l,r,t,b · int n(4) · (float x,y) × n` |
+| oval (11) | `(float x,y) × 4`: bottom, top, right, left extreme points |
+| triangle (12) | `(float x,y) × 3` |
+| table (15) | `float l,r,t,b · int nRowDiv · int nColDiv · float rowDiv × n · float colDiv × n` (fractions of the box; 4 rows × 5 cols ⇒ 3 and 4 dividers) |
 
-## OcrResult ✅
-```json
-{"en_US": ["<recognized text with \n line breaks>", "<ms timestamp string>"]}
+Text rendering: font px ≈ `size × 3.5`, with an inner padding of about `0.005H` horizontally and `0.013H` vertically. Wrap to the box width.
+The device uses a Roboto-like sans font.
+
+**Stroke record** ✅
 ```
-This is MyScript output from nNote's on-device "convert". It's decent on neat handwriting and returns garbage on drawings.
-It's a useful free search signal, but it's not a replacement for our own OCR.
+int kind (4) · u32 color · int thickness · int penType · int pointCount · int stride (20)
+point × pointCount: float x · float y · float pressure(0..1) · float tiltA · float tiltB
+```
+- **penType**: `0` fountain pen · `1` ballpoint · `8` brush · `20` pencil · `21` mechanical pencil · `22` highlighter.
+- **thickness**: the UI sizes 1–15 are stored as 2–15 (size 1 appears to be stored as 2 🟡). The brush stored 33 and the highlighter 20.
+- **Width model (device px)**: ballpoint `t·(0.7+0.6p)` · fountain `t·(0.1+0.8p)` · brush `t·(0.05+0.25p)` ·
+  pencil `≈t·1.4`, grainy · mechanical pencil `≈t` · highlighter `t`, translucent band.
+- **color**: ARGB when alpha ≠ 0. The 18-color picker gives 12 ARGB colors: `ff000000 ff555555 ff888888 ffaaaaaa ff666666 ffffffff
+  ffff0000 ff00ff00 ff0000ff ff00ffff ffff00ff ffffff00`. It also gives **6 palette indices** (alpha 0) that the device dithers as
+  50% black + 33% primary A + 17% primary B:
+  `0x65 #55002b maroon · 0x67 #2b0055 purple · 0x69 #002b55 navy · 0x6b #00552b green · 0x6d #2b5500 olive · 0x6f #552b00 brown`.
+  Pencils store `0x63` and the highlighter stores `0x95` by default (rendered `#202020` and `#a0a0a0`).
+- **color `0x00000000` = an eraser stroke** (the "eraser" tool). It erases everything drawn *before* it in the same
+  layer, so render it as a mask. The stroke eraser deletes strokes outright, so it leaves nothing in the file.
+- The `ff666666` color renders dotted or grainy on the device ❓ (cosmetic).
+
+## Open items
+- Inserted images (not sampled), and the unknown bytes in the text, line and link records.
+- The exact order of the object lists (the generic parser makes this non-blocking).
+- Pencil grain and the `ff666666` texture are cosmetic.

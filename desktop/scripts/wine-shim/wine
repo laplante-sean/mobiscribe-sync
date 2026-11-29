@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Stand-in for `wine` when building the Windows installer from WSL: electron-builder runs Windows tools
+# (e.g. the generated installer, to extract its uninstaller) under wine on Linux. WSL can run them natively.
+# Linux paths in arguments/env are translated to Windows paths; exes are copied to C: (no exec bit on ext4).
+set -euo pipefail
+log="${WINE_SHIM_LOG:-/dev/null}"
+echo "[wine-shim] args: $*" >> "$log"
+env | grep -iE '^(WINE|__COMPAT|NSIS|ELECTRON_BUILDER)' >> "$log" || true
+exe="$1"; shift
+tmp="$(wslpath "$(cmd.exe /c 'echo %TEMP%' 2>/dev/null | tr -d '\r')")/msync-wine-shim"
+mkdir -p "$tmp"
+cp -f "$exe" "$tmp/"
+run="$tmp/$(basename "$exe")"
+args=()
+for a in "$@"; do
+  if [[ "$a" == /* && -e "$(dirname "$a")" ]]; then args+=("$(wslpath -w "$a")"); else args+=("$a"); fi
+done
+cd /mnt/c
+# electron-builder passes Wine-style paths (Z:\home\…) because under Wine Z: is the Linux root. Map Z: to the
+# WSL root for the duration of this call (user-level, non-persistent), then remove it.
+mapped=0
+if cmd.exe /c "if exist Z:\\ (exit 1) else (exit 0)" >/dev/null 2>&1; then
+  # `net use` needs the \\wsl$\<distro> share form (\\wsl.localhost\… fails with error 67).
+  distro="$(wslpath -w / | sed -E 's#^\\\\[^\\]+\\([^\\]+).*#\1#')"
+  cmd.exe /c "net use Z: \\\\wsl\$\\$distro /persistent:no" >/dev/null 2>&1 && mapped=1
+  [[ $mapped == 1 ]] || { echo "[wine-shim] could not map Z: to \\\\wsl\$\\$distro" >&2; exit 1; }
+else
+  echo "[wine-shim] Z: is already in use on Windows; can't emulate Wine's Z: drive." >&2
+  exit 1
+fi
+trap '[[ $mapped == 1 ]] && cmd.exe /c "net use Z: /delete /y" >/dev/null 2>&1' EXIT
+"$run" "${args[@]}"
