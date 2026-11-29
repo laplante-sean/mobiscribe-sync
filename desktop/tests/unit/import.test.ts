@@ -37,7 +37,7 @@ describe('finding notebooks', () => {
       mkdirSync(path.dirname(path.join(dir, p)), { recursive: true });
       writeFileSync(path.join(dir, p), 'x');
     }
-    const found = findNoteFiles([dir]).map((f) => path.relative(dir, f.file)).sort();
+    const found = findNoteFiles([dir]).map((f) => path.relative(dir, f.file).split(path.sep).join('/')).sort();
     expect(found).toEqual(['nNote/Work/a.note', 'nNote/b.NOTE', 'x.msync'].sort());
     expect(findNoteFiles([path.join(dir, 'x.msync')])).toHaveLength(1);
   });

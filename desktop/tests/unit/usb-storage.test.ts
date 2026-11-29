@@ -50,7 +50,8 @@ describe('filesystem sources', () => {
     ]);
     expect(f[1]!.mtime).toBe(1795000000000);
   });
-  it('scanGvfs finds MTP mounts with nNote folders', () => {
+  // GVFS is Linux-only, and its mount names ("mtp:host=…") can't exist on Windows (":" isn't allowed in file names).
+  it.skipIf(process.platform === 'win32')('scanGvfs finds MTP mounts with nNote folders', () => {
     dir = mkdtempSync(path.join(tmpdir(), 'msync-gvfs-'));
     const nn = path.join(dir, 'mtp:host=Netronix_WAVE_TCE00', 'Internal shared storage', 'nNote');
     mkdirSync(nn, { recursive: true });
