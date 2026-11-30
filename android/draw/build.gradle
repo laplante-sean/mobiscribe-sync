@@ -1,0 +1,31 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'local.mobiscribe.draw'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'local.mobiscribe.draw'
+        minSdk 27          // MobiScribe tablets run Android 8.1+ (the WAVE runs 12)
+        targetSdk 34
+        versionCode 1
+        versionName '0.1.0'
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            // Sideloaded personal tool: sign release builds with the (CI-generated) debug key so the APK installs.
+            signingConfig signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+// No dependencies on purpose: plain Android framework APIs only.

@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  MobiScribe-Draw: turns the tablet into a pen tablet for a computer over USB.
+  Deliberately requests NO permissions. This app never reads or sends the pen data itself: it only shows a blank surface
+  that takes the pen (so it doesn't tap whatever else is on screen) and keeps the screen awake. The computer app reads the
+  pen over the USB debugging connection (adb), which needs no permission here.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application
+        android:allowBackup="false"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:theme="@android:style/Theme.Material.Light.NoActionBar.Fullscreen">
+
+        <!-- Exported so the computer app can start it with `am start` (with the area/orientation extras). -->
+        <activity
+            android:name=".SurfaceActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize"
+            android:screenOrientation="landscape">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

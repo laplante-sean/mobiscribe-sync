@@ -12,5 +12,8 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "MobiScribeSyncCompanion"
-include(":app")
+rootProject.name = "MobiScribeAndroid"
+
+// Two independent apps, both plain Java with no dependencies and no permissions:
+include(":sync-companion") // MobiScribe Sync companion: sends nNote notebooks to the desktop app over Bluetooth
+include(":draw")           // MobiScribe-Draw: the tablet as a USB pen tablet for a computer
