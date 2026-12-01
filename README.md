@@ -21,6 +21,9 @@ Plug the MobiScribe in with a USB cable and press **Sync**. Every nNote notebook
 need to tap anything on the tablet. Don't want developer mode? Sync as a plain **USB storage** device, over **Bluetooth**,
 or with an **SD card** ([four ways to sync](#2-pick-a-way-to-sync)).
 
+Also in this repository: **[MobiScribe Draw](#mobiscribe-draw-use-the-tablet-as-a-pen-tablet)**, a small separate app that
+turns the tablet into a pressure-sensitive pen tablet for Windows over the USB cable.
+
 | | |
 |---|---|
 | <img src="docs/screenshots/viewer.png" alt="Page viewer drawing a page from the pen data, with layers and both handwriting transcriptions" /> | <img src="docs/screenshots/search.png" alt="Search results matching both transcriptions" /> |
@@ -201,6 +204,51 @@ On a hand-checked sample of 168 words, the tablet's own conversion was more accu
 sees the pen strokes as they were written, while TrOCR only sees a picture of each line. You choose the default
 transcription in Settings, and every text export lets you pick.
 
+## MobiScribe Draw: use the tablet as a pen tablet
+
+MobiScribe Draw is a separate ~100 KB Windows app. It turns the MobiScribe into a USB pen tablet, like a small Wacom.
+Windows sees a real pen, so it works in Paint, OneNote, Krita, Photoshop and any other app that takes pen input. You get:
+
+- **Pressure:** 4,096 levels, with a Soft, Normal or Firm pressure setting.
+- **Tilt.**
+- **Eraser:** flip the pen over.
+- **Hover:** moves the cursor without clicking.
+
+It reads the pen about 320 times a second.
+
+**Needs:**
+- Windows 10 (version 1809 or later) or Windows 11.
+- `adb`.
+- USB debugging turned on, set up the same way as [USB sync](#1-usb-fully-automatic).
+
+Like MobiScribe Sync, it never uses the network.
+
+1. Download `MobiScribe-Draw-<version>.exe` from the [release](https://github.com/laplante-sean/mobiscribe-sync/releases/latest)
+   and run it. There's nothing to install. It's unsigned, so Windows SmartScreen may ask you to confirm (**More info →
+   Run anyway**).
+2. Plug in the tablet and click **Start drawing**. The first time, it installs a small drawing-screen app on the tablet
+   by itself. The tablet then shows a blank drawing screen that ignores your pen and fingers, so nothing on the tablet
+   reacts while you draw.
+3. Draw. **Stop drawing** (or **Back** on the tablet) ends it. The app keeps running in the tray.
+
+Settings:
+
+- **Computer screen:** one of your displays, or all of them. On one display it feels most precise. Across several, small
+  movements on the tablet cover a lot of screen.
+- **Hold the tablet:** landscape, portrait, or either one upside down. The drawing screen turns to match.
+- **Shape:** keep proportions (circles stay round; a frame on the tablet shows the area that maps to the screen) or
+  stretch to the whole tablet.
+- **Test pen…** opens a scratch canvas that shows the pressure, tilt and eraser that Windows receives.
+
+How it works:
+
+- The Windows app reads the pen's raw digitizer events over `adb` and hands them to Windows as a pen, through Windows'
+  pen-injection API.
+- The tablet app requests **no Android permissions**. It never sees the pen data; it only keeps the screen awake and
+  blank.
+- The tablet's pen has only a tip and an eraser end, so there are no side-button settings.
+- Bluetooth isn't supported yet.
+
 ## Development
 
 ```bash
@@ -212,7 +260,9 @@ npm run test:netaudit  # build + prove the app makes no network requests
 npm run dist           # Windows installer + zip in desktop/dist/
 ```
 
-The companion app is a plain Gradle project in [`android/`](android/) (`gradle -p android assembleRelease`). See
+The Android apps (the Sync companion and the Draw tablet app) are one plain Gradle project in [`android/`](android/)
+(`gradle -p android assembleRelease`). MobiScribe Draw for Windows is in [`windows/draw/`](windows/draw/) and builds with the
+C# compiler that ships with Windows (`windows\draw\build.ps1`). See
 [docs/development.md](docs/development.md) for building from WSL, the Windows network audit and the release process,
 and [docs/nnote-format.md](docs/nnote-format.md) for the reverse-engineered nNote file format.
 

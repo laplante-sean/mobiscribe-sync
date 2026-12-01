@@ -164,10 +164,11 @@ namespace MobiScribeDraw
         }
 
         /// <summary>Installed versionCode of a package, or -1 when not installed.</summary>
-        public int InstalledVersion(string pkg)
+        /// <summary>SHA-256 (lowercase hex) of the installed APK, or null when the app isn't installed.</summary>
+        public string InstalledApkHash(string pkg)
         {
-            Match m = Regex.Match(Shell("dumpsys package " + pkg + " | grep -m1 versionCode"), @"versionCode=(\d+)");
-            return m.Success ? int.Parse(m.Groups[1].Value) : -1;
+            Match m = Regex.Match(Shell("p=$(pm path " + pkg + ") && sha256sum ${p#package:}"), @"^([0-9a-f]{64})\s", RegexOptions.Multiline);
+            return m.Success ? m.Groups[1].Value : null;
         }
     }
 }

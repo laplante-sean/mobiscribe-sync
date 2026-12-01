@@ -1,5 +1,5 @@
-// Windows pen input: a synthetic pen device (Windows 10 1809+). Apps see a real pen with pressure, tilt, the barrel
-// button and the eraser (Windows Ink, Krita, Photoshop, OneNote...).
+// Windows pen input: a synthetic pen device (Windows 10 1809+). Apps see a real pen with pressure, tilt and the
+// eraser (Windows Ink, Krita, Photoshop, OneNote...).
 // Compiled with the C# 5 compiler that ships with Windows (.NET Framework 4.x), x64 only (struct layout below).
 using System;
 using System.Runtime.InteropServices;
@@ -11,8 +11,7 @@ namespace MobiScribeDraw
     {
         public bool InRange;   // pen (or eraser) near the surface
         public bool Contact;   // touching
-        public bool Eraser;    // eraser end, or a side button set to Eraser
-        public bool Barrel;    // a side button set to Right-click
+        public bool Eraser;    // eraser end
         public int X, Y;       // virtual-screen pixels
         public int Pressure;   // 0..1024
         public int TiltX, TiltY; // degrees, -90..90
@@ -33,7 +32,6 @@ namespace MobiScribeDraw
         const uint POINTER_FLAG_UPDATE = 0x20000;
         const uint POINTER_FLAG_UP = 0x40000;
 
-        const uint PEN_FLAG_BARREL = 0x1;
         const uint PEN_FLAG_INVERTED = 0x2;
         const uint PEN_FLAG_ERASER = 0x4;
         const uint PEN_MASK_PRESSURE = 0x1;
@@ -98,6 +96,10 @@ namespace MobiScribeDraw
         [DllImport("user32.dll")]
         static extern void DestroySyntheticPointerDevice(IntPtr device);
 
+        [DllImport("user32.dll")]
+        static extern int GetSystemMetrics(int index);
+        const int SM_XVIRTUALSCREEN = 76, SM_YVIRTUALSCREEN = 77;
+
         IntPtr device;
         PenFrame last;
         bool lockedEraser; // eraser state can't change mid-stroke
@@ -152,11 +154,12 @@ namespace MobiScribeDraw
             t.penInfo.pointerInfo.pointerType = PT_PEN;
             t.penInfo.pointerInfo.pointerId = 0;
             t.penInfo.pointerInfo.pointerFlags = flags | POINTER_FLAG_PRIMARY;
-            t.penInfo.pointerInfo.ptPixelLocation.x = f.X;
-            t.penInfo.pointerInfo.ptPixelLocation.y = f.Y;
+            // Synthetic pen positions are measured from the virtual screen's top-left corner, not from the main display's
+            // (measured: with a display left of / above the main one, uncorrected points land that far up and left).
+            t.penInfo.pointerInfo.ptPixelLocation.x = f.X - GetSystemMetrics(SM_XVIRTUALSCREEN);
+            t.penInfo.pointerInfo.ptPixelLocation.y = f.Y - GetSystemMetrics(SM_YVIRTUALSCREEN);
             t.penInfo.pointerInfo.ButtonChangeType = change;
             uint pf = 0;
-            if (f.Barrel) pf |= PEN_FLAG_BARREL;
             if (eraser) pf |= ((flags & POINTER_FLAG_INCONTACT) != 0) ? (PEN_FLAG_INVERTED | PEN_FLAG_ERASER) : PEN_FLAG_INVERTED;
             t.penInfo.penFlags = pf;
             t.penInfo.penMask = PEN_MASK_PRESSURE | PEN_MASK_TILT_X | PEN_MASK_TILT_Y;

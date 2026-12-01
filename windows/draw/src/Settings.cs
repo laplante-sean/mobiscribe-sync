@@ -12,8 +12,6 @@ namespace MobiScribeDraw
         public string Display = "";            // Screen.DeviceName, or "*" for all displays; "" = primary
         public string Orientation = "landscape";
         public bool KeepProportions = true;
-        public string Button1 = "rightclick";
-        public string Button2 = "eraser";
         public double PressureGamma = 1.0;
         public string AdbPath = "";
 
@@ -23,7 +21,6 @@ namespace MobiScribeDraw
         }
 
         static readonly string[] Orientations = { "landscape", "landscape-flipped", "portrait", "portrait-flipped" };
-        static readonly string[] Buttons = { "rightclick", "eraser", "none" };
 
         public static Settings Load()
         {
@@ -41,8 +38,6 @@ namespace MobiScribeDraw
                 if (kv.TryGetValue("display", out v)) s.Display = v;
                 if (kv.TryGetValue("orientation", out v) && Array.IndexOf(Orientations, v) >= 0) s.Orientation = v;
                 if (kv.TryGetValue("keepProportions", out v)) s.KeepProportions = v != "false";
-                if (kv.TryGetValue("button1", out v) && Array.IndexOf(Buttons, v) >= 0) s.Button1 = v;
-                if (kv.TryGetValue("button2", out v) && Array.IndexOf(Buttons, v) >= 0) s.Button2 = v;
                 double g;
                 if (kv.TryGetValue("pressureGamma", out v) && double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out g) && g >= 0.3 && g <= 3) s.PressureGamma = g;
                 if (kv.TryGetValue("adb", out v)) s.AdbPath = v;
@@ -64,8 +59,6 @@ namespace MobiScribeDraw
                     "display=" + Display,
                     "orientation=" + Orientation,
                     "keepProportions=" + (KeepProportions ? "true" : "false"),
-                    "button1=" + Button1,
-                    "button2=" + Button2,
                     "pressureGamma=" + PressureGamma.ToString(CultureInfo.InvariantCulture),
                     "adb=" + AdbPath,
                 }, Encoding.UTF8);

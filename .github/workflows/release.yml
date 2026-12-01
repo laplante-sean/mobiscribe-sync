@@ -1,8 +1,8 @@
 name: Release
 
-# Push a version tag (e.g. `git tag v0.2.0 && git push origin v0.2.0`) to build the Windows installer + zip
-# and publish them as a GitHub Release. Build-time downloads only (Electron, NSIS, the OCR model); the app itself
-# never touches the network.
+# Push a version tag (e.g. `git tag v0.2.0 && git push origin v0.2.0`) to build and publish a GitHub Release:
+# MobiScribe Sync (Windows installer + zip, companion APK) and MobiScribe Draw (Windows exe + tablet APK).
+# Build-time downloads only (Electron, NSIS, the OCR model); the apps themselves never touch the network.
 on:
   push:
     tags: ['v*']
@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   android:
-    name: Android companion app
+    name: Android apps (Sync companion + Draw)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -24,17 +24,20 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
-      - name: Build APK
+      - name: Build APKs
         run: |
           gradle -p android assembleRelease
-          cp android/app/build/outputs/apk/release/app-release.apk "MobiScribe-Sync-Companion-${GITHUB_REF_NAME}.apk"
+          cp android/sync-companion/build/outputs/apk/release/sync-companion-release.apk "MobiScribe-Sync-Companion-${GITHUB_REF_NAME}.apk"
+          cp android/draw/build/outputs/apk/release/draw-release.apk "MobiScribe-Draw-${GITHUB_REF_NAME}.apk"
       - uses: actions/upload-artifact@v4
         with:
-          name: android-apk
-          path: MobiScribe-Sync-Companion-*.apk
+          name: android-apks
+          path: |
+            MobiScribe-Sync-Companion-*.apk
+            MobiScribe-Draw-*.apk
 
   windows:
-    name: Windows installer
+    name: Windows builds
     runs-on: windows-latest
     needs: android
     defaults:
@@ -69,11 +72,20 @@ jobs:
       - name: Build installer + zip
         run: npm run build && npx electron-builder --win --x64 --publish never
 
-      - name: Get the companion APK
+      - name: Get the APKs
         uses: actions/download-artifact@v4
         with:
-          name: android-apk
+          name: android-apks
           path: desktop/dist
+
+      # A separate ~100 KB exe built with the C# compiler that ships with Windows; the Draw APK goes inside it so it
+      # can install/update the tablet app by itself. build.ps1 runs the exe's --selftest.
+      - name: Build MobiScribe Draw
+        shell: pwsh
+        run: |
+          $v = if ($env:GITHUB_REF -like 'refs/tags/v*') { $env:GITHUB_REF_NAME } else { '0.0.0' }
+          ../windows/draw/build.ps1 -Apk "dist/MobiScribe-Draw-$env:GITHUB_REF_NAME.apk" -Version $v -Out draw-bin
+          Copy-Item draw-bin/MobiScribe-Draw.exe "dist/MobiScribe-Draw-$env:GITHUB_REF_NAME.exe"
 
       - name: Checksums
         run: cd dist && sha256sum *.exe *.zip *.apk > SHA256SUMS.txt && cat SHA256SUMS.txt

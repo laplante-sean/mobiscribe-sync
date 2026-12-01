@@ -19,7 +19,7 @@ namespace MobiScribeDraw
 
         readonly Settings settings = Settings.Load();
         readonly Label status = new Label();
-        readonly ComboBox display = Combo(), orientation = Combo(), areaMode = Combo(), button1 = Combo(), button2 = Combo(), pressure = Combo();
+        readonly ComboBox display = Combo(), orientation = Combo(), areaMode = Combo(), pressure = Combo();
         readonly Button startStop = new Button();
         readonly TextBox logBox = new TextBox();
         readonly NotifyIcon tray = new NotifyIcon();
@@ -67,8 +67,6 @@ namespace MobiScribeDraw
             Row(t, "Hold the tablet", orientation, ref row);
             Row(t, "Shape", areaMode, ref row);
             Heading(t, "Pen", ref row);
-            Row(t, "Side button 1", button1, ref row);
-            Row(t, "Side button 2", button2, ref row);
             Row(t, "Pressure", pressure, ref row);
 
             startStop.Text = "Start drawing";
@@ -103,7 +101,7 @@ namespace MobiScribeDraw
             AutoSizeMode = AutoSizeMode.GrowAndShrink;
 
             Fill();
-            foreach (ComboBox c in new[] { display, orientation, areaMode, button1, button2, pressure })
+            foreach (ComboBox c in new[] { display, orientation, areaMode, pressure })
                 c.SelectedIndexChanged += delegate { SaveChoices(); };
 
             tray.Icon = Icon ?? SystemIcons.Application;
@@ -195,15 +193,6 @@ namespace MobiScribeDraw
             areaMode.Items.Add(new Choice("stretch", "Stretch to fill the whole tablet"));
             Select(areaMode, settings.KeepProportions ? "keep" : "stretch");
 
-            foreach (ComboBox b in new[] { button1, button2 })
-            {
-                b.Items.Add(new Choice("rightclick", "Right-click"));
-                b.Items.Add(new Choice("eraser", "Eraser (while held)"));
-                b.Items.Add(new Choice("none", "Nothing"));
-            }
-            Select(button1, settings.Button1);
-            Select(button2, settings.Button2);
-
             pressure.Items.Add(new Choice("0.6", "Soft: light touch draws dark"));
             pressure.Items.Add(new Choice("1", "Normal"));
             pressure.Items.Add(new Choice("1.6", "Firm: press harder for dark"));
@@ -215,8 +204,6 @@ namespace MobiScribeDraw
             settings.Display = Value(display);
             settings.Orientation = Value(orientation);
             settings.KeepProportions = Value(areaMode) != "stretch";
-            settings.Button1 = Value(button1);
-            settings.Button2 = Value(button2);
             double g;
             if (double.TryParse(Value(pressure), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out g)) settings.PressureGamma = g;
             settings.Save();
@@ -333,8 +320,6 @@ namespace MobiScribeDraw
             }
             o.Orientation = Value(orientation);
             o.KeepProportions = Value(areaMode) != "stretch";
-            o.Button1 = Value(button1);
-            o.Button2 = Value(button2);
             o.PressureGamma = settings.PressureGamma;
 
             busy = true;
@@ -380,7 +365,7 @@ namespace MobiScribeDraw
 
         void SetControls(bool on)
         {
-            foreach (ComboBox c in new[] { display, orientation, areaMode, button1, button2, pressure }) c.Enabled = on;
+            foreach (ComboBox c in new[] { display, orientation, areaMode, pressure }) c.Enabled = on;
         }
 
         protected override void OnFormClosing(FormClosingEventArgs e)

@@ -15,7 +15,6 @@ namespace MobiScribeDraw
         public string TargetLabel;      // shown on the tablet
         public string Orientation;      // landscape | landscape-flipped | portrait | portrait-flipped
         public bool KeepProportions;
-        public string Button1, Button2; // rightclick | eraser | none
         public double PressureGamma;    // 1 = linear; < 1 softer
     }
 
@@ -28,7 +27,8 @@ namespace MobiScribeDraw
         const int EV_SYN = 0, EV_KEY = 1, EV_ABS = 3;
         const int SYN_REPORT = 0, SYN_DROPPED = 3;
         const int ABS_X = 0, ABS_Y = 1, ABS_PRESSURE = 0x18, ABS_TILT_X = 0x1a, ABS_TILT_Y = 0x1b;
-        const int BTN_TOOL_PEN = 0x140, BTN_TOOL_RUBBER = 0x141, BTN_TOUCH = 0x14a, BTN_STYLUS = 0x14b, BTN_STYLUS2 = 0x14c;
+        // The WAVE's digitizer also declares BTN_STYLUS/BTN_STYLUS2, but its pen has no side buttons: tip and eraser only.
+        const int BTN_TOOL_PEN = 0x140, BTN_TOOL_RUBBER = 0x141, BTN_TOUCH = 0x14a;
 
         readonly Adb adb;
         readonly SessionOptions opt;
@@ -94,23 +94,28 @@ namespace MobiScribeDraw
 
         void EnsureTabletApp()
         {
-            int have = adb.InstalledVersion(Package);
+            // Install whenever the tablet's copy differs from the one inside this exe (byte for byte), so a new exe
+            // always brings its own tablet app without anyone having to bump a version number.
+            string have = adb.InstalledApkHash(Package);
             byte[] apk = EmbeddedApk();
             if (apk == null)
             {
-                if (have < 0) throw new Exception("The tablet app isn't installed, and this build doesn't include it. Install MobiScribe-Draw.apk with adb.");
+                if (have == null) throw new Exception("The tablet app isn't installed, and this build doesn't include it. Install MobiScribe-Draw.apk with adb.");
                 return;
             }
-            if (have >= BuildInfo.ApkVersionCode) return;
-            string tmp = Path.Combine(Path.GetTempPath(), "MobiScribe-Draw-" + BuildInfo.ApkVersionCode + ".apk");
+            string want;
+            using (System.Security.Cryptography.SHA256 sha = System.Security.Cryptography.SHA256.Create())
+                want = BitConverter.ToString(sha.ComputeHash(apk)).Replace("-", "").ToLowerInvariant();
+            if (have == want) return;
+            string tmp = Path.Combine(Path.GetTempPath(), "MobiScribe-Draw-tablet-" + want.Substring(0, 12) + ".apk");
             File.WriteAllBytes(tmp, apk);
             try
             {
-                log(have < 0 ? "Installing the tablet app…" : "Updating the tablet app…");
+                log(have == null ? "Installing the tablet app…" : "Updating the tablet app…");
                 string o = adb.Run(120000, "install", "-r", tmp);
                 if (o.Contains("INSTALL_FAILED_UPDATE_INCOMPATIBLE") || o.Contains("signatures do not match"))
                 {
-                    // Each build is signed with its own throwaway key; the app keeps no data, so replace it.
+                    // Each release is signed with its own throwaway key; the app keeps no data, so replace it.
                     adb.Run(60000, "uninstall", Package);
                     o = adb.Run(120000, "install", tmp);
                 }
@@ -145,7 +150,7 @@ namespace MobiScribeDraw
                 int size = pen.EventSize, off = size - 8; // type/code/value are the last 8 bytes of struct input_event
                 byte[] buf = new byte[size * 64];
                 int have = 0;
-                bool tool = false, rubber = false, touch = false, b1 = false, b2 = false;
+                bool tool = false, rubber = false, touch = false;
                 int x = 0, y = 0, p = 0, tx = 0, ty = 0;
                 while (!stopping)
                 {
@@ -170,12 +175,10 @@ namespace MobiScribeDraw
                             if (code == BTN_TOOL_PEN) tool = down;
                             else if (code == BTN_TOOL_RUBBER) rubber = down;
                             else if (code == BTN_TOUCH) touch = down;
-                            else if (code == BTN_STYLUS) { if (down != b1) log("Side button 1 " + (down ? "pressed" : "released")); b1 = down; }
-                            else if (code == BTN_STYLUS2) { if (down != b2) log("Side button 2 " + (down ? "pressed" : "released")); b2 = down; }
                         }
                         else if (type == EV_SYN && code == SYN_REPORT)
                         {
-                            Emit(tool, rubber, touch, b1, b2, x, y, p, tx, ty);
+                            Emit(tool, rubber, touch, x, y, p, tx, ty);
                         }
                         else if (type == EV_SYN && code == SYN_DROPPED)
                         {
@@ -196,13 +199,12 @@ namespace MobiScribeDraw
             if (!stopping) Finish(reason);
         }
 
-        void Emit(bool tool, bool rubber, bool touch, bool b1, bool b2, int x, int y, int p, int tx, int ty)
+        void Emit(bool tool, bool rubber, bool touch, int x, int y, int p, int tx, int ty)
         {
             PenFrame f = new PenFrame();
             f.InRange = tool || rubber || touch;
             f.Contact = touch;
-            f.Eraser = rubber || (b1 && opt.Button1 == "eraser") || (b2 && opt.Button2 == "eraser");
-            f.Barrel = (b1 && opt.Button1 == "rightclick") || (b2 && opt.Button2 == "rightclick");
+            f.Eraser = rubber;
             double u, v, vx, vy;
             Mapping.RawToView((double)x / pen.MaxX, (double)y / pen.MaxY, rotation, out u, out v);
             Point pt = Mapping.ToScreen(u, v, area, opt.Target);

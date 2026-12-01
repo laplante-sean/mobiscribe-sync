@@ -53,7 +53,7 @@ jobs:
         run: xvfb-run -a npm run test:netaudit
 
   android:
-    name: Android companion app (APK)
+    name: Android apps (Sync companion + Draw)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -64,15 +64,40 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
-      - name: Build APK
+      - name: Build APKs
         run: gradle -p android assembleRelease
-      - name: Verify it requests no permissions
+      - name: Verify neither app requests permissions
         run: |
           aapt=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
-          perms=$("$aapt" dump permissions android/app/build/outputs/apk/release/app-release.apk | grep -i 'uses-permission' || true)
-          echo "$perms"
-          if [ -n "$perms" ]; then echo "The companion app must not request permissions"; exit 1; fi
+          for apk in android/sync-companion/build/outputs/apk/release/sync-companion-release.apk \
+                     android/draw/build/outputs/apk/release/draw-release.apk; do
+            perms=$("$aapt" dump permissions "$apk" | grep -i 'uses-permission' || true)
+            echo "$apk: ${perms:-no permissions}"
+            if [ -n "$perms" ]; then echo "$apk must not request permissions"; exit 1; fi
+          done
       - uses: actions/upload-artifact@v4
         with:
-          name: android-apk
-          path: android/app/build/outputs/apk/release/app-release.apk
+          name: android-apks
+          path: |
+            android/sync-companion/build/outputs/apk/release/sync-companion-release.apk
+            android/draw/build/outputs/apk/release/draw-release.apk
+
+  draw-windows:
+    name: MobiScribe Draw (Windows app)
+    runs-on: windows-latest
+    needs: android
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: android-apks
+          path: apks
+      # Built with the C# compiler that ships with Windows; build.ps1 also runs the exe's --selftest
+      # (pen mapping math + Windows struct layout).
+      - name: Build (with the tablet app inside) + self-test
+        shell: pwsh
+        run: windows/draw/build.ps1 -Apk (Get-ChildItem -Recurse apks -Filter draw-release.apk).FullName
+      - uses: actions/upload-artifact@v4
+        with:
+          name: draw-windows
+          path: windows/draw/bin/MobiScribe-Draw.exe

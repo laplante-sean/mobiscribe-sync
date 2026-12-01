@@ -15,17 +15,15 @@ New-Item -ItemType Directory -Force -Path $Out, $obj | Out-Null
 $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 if (-not (Test-Path $csc)) { throw "C# compiler not found at $csc (.NET Framework 4.x is part of Windows 10/11)" }
 
-# Version: "v1.2.3" or "1.2.3" -> 1.2.3 (assembly versions are numeric).
-$Version = $Version.TrimStart('v')
-if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw "Version must look like 1.2.3 (got '$Version')" }
+# Version: "v1.2.3", "1.2.3" or "v1.2.3-beta" -> 1.2.3 (assembly versions are numeric).
+if ($Version.TrimStart('v') -notmatch '^(\d+\.\d+\.\d+)') { throw "Version must look like 1.2.3 (got '$Version')" }
+$Version = $Matches[1]
 
-$apkCode = 0
+$embedded = 'false'
 $resource = @()
 if ($Apk) {
     $Apk = (Resolve-Path $Apk).ProviderPath
-    $gradle = Get-Content (Join-Path $here '..\..\android\draw\build.gradle') -Raw
-    if ($gradle -notmatch 'versionCode\s+(\d+)') { throw 'versionCode not found in android/draw/build.gradle' }
-    $apkCode = [int]$Matches[1]
+    $embedded = 'true'
     $resource = @("/resource:$Apk,MobiScribeDraw.tablet.apk")
 }
 
@@ -42,7 +40,7 @@ namespace MobiScribeDraw
     static class BuildInfo
     {
         public const string Version = "$Version";
-        public const int ApkVersionCode = $apkCode; // 0 = tablet app not embedded
+        public const bool TabletAppEmbedded = $embedded;
     }
 }
 "@ | Set-Content -Encoding UTF8 (Join-Path $obj 'BuildInfo.cs')
