@@ -50,7 +50,7 @@ export class SyncService {
   }
 
   /**
-   * Import .note files / companion-app bundles (SD card, Bluetooth inbox, any folder) instead of a USB backup.
+   * Import .note files / companion-app bundles (SD card, Bluetooth, any folder) instead of a USB backup.
    * Resolves with the number of notebooks found (0 = nothing importable). Throws if a sync is already running.
    */
   async importFrom(paths: string[], source: Exclude<SyncSource, 'usb'>, label?: string): Promise<number> {

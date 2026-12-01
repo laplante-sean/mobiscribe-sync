@@ -75,6 +75,30 @@ namespace MobiScribeDraw
             // Physical pixels everywhere: pen positions must land on the right pixel on every display, whatever its scaling.
             try { SetProcessDpiAwarenessContext(new IntPtr(-4)); } catch { } // PER_MONITOR_AWARE_V2 (Windows 10 1703+)
 
+            if (args.Length > 0 && args[0] == "--ble-probe")
+            {
+                // Diagnostic: connect to the tablet's Bluetooth pen for N seconds (default 20) and count the reports
+                // (without moving the pointer).
+                AttachConsole(-1);
+                int secs = args.Length > 1 ? int.Parse(args[1]) : 20;
+                SessionOptions o = new SessionOptions();
+                o.Target = Screen.PrimaryScreen.Bounds;
+                o.TargetLabel = "main display";
+                o.Orientation = "landscape";
+                o.KeepProportions = true;
+                o.PressureGamma = 1;
+                BleSession s = new BleSession(o, m => Console.WriteLine("log: " + m), m => Console.WriteLine("status: " + m));
+                s.CountOnly = true; // never touches the pointer
+                s.Start();
+                for (int i = 0; i < secs; i++)
+                {
+                    Thread.Sleep(1000);
+                    Console.WriteLine(i + 1 + " s: " + s.Reports + " reports");
+                }
+                s.Stop();
+                return 0;
+            }
+
             if (args.Length > 0 && args[0] == "--probe")
             {
                 AttachConsole(-1);

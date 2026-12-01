@@ -13,7 +13,7 @@ import { PageService } from './pages';
 import { ExportService } from './export';
 import { OcrService } from './ocr/service';
 import { SearchIndex } from './search';
-import { InboxWatcher } from './inbox';
+import { BluetoothSync } from './bluetooth-sync';
 import { UsbStorageWatcher } from './usb-watcher';
 import { IssueService } from './issue';
 import { captureConsole, formatEntry, log } from './log';
@@ -51,7 +51,7 @@ const search = new SearchIndex(library, ocr.modelKey);
 search.ensure();
 ocr.onSaved((p) => search.updateAppText(p.notebookUuid, p.pageUuid));
 const exporter = new ExportService(library, pages, DEV_ORIGIN, ocr);
-const inbox = new InboxWatcher(library, sync);
+const bluetooth = new BluetoothSync(sync, () => settings.get().bluetoothAuto, path.join(app.getPath('userData'), 'bluetooth'));
 // Test hook: MSYNC_ISSUE_LOG=<file> records the New-issue URL instead of opening the browser.
 const issues = new IssueService(library, exporter, settings, async (url) => {
   if (process.env.MSYNC_ISSUE_LOG) {
@@ -97,6 +97,7 @@ function createWindow(): void {
     },
   });
   lockDownWebContents(win.webContents, DEV_ORIGIN);
+  bluetooth.attach(win.webContents);
   win.once('ready-to-show', () => {
     if (!AUDIT_FILE && !SCREENSHOT) win?.show();
   });
@@ -243,6 +244,7 @@ function registerIpc(): void {
     if (patch.textSource === 'device' || patch.textSource === 'app') clean.textSource = patch.textSource;
     if (typeof patch.ocrAuto === 'boolean') clean.ocrAuto = patch.ocrAuto;
     if (typeof patch.usbStorageAuto === 'boolean') clean.usbStorageAuto = patch.usbStorageAuto;
+    if (typeof patch.bluetoothAuto === 'boolean') clean.bluetoothAuto = patch.bluetoothAuto;
     if (Array.isArray(patch.issueDestinations)) {
       clean.issueDestinations = sanitizeDestinations(patch.issueDestinations);
       clean.issueFolders = sanitizeIssueFolders(settings.get().issueFolders, clean.issueDestinations);
@@ -334,21 +336,11 @@ function registerIpc(): void {
   ipcMain.handle(IPC.usbGet, () => usbStorage.status());
   ipcMain.handle(IPC.usbImport, (_e, id: unknown) => usbStorage.importNow(typeof id === 'string' ? id : null));
   usbStorage.onChange((s) => win?.webContents.send(IPC.usbStatus, s));
-  ipcMain.handle(IPC.importInbox, async (_e, choose: unknown) => {
-    let dir: string | null = null;
-    if (choose === true) {
-      const r = await dialog.showOpenDialog(win!, {
-        title: 'Folder where Bluetooth files are received',
-        properties: ['openDirectory', 'createDirectory'],
-        defaultPath: settings.get().importInbox ?? app.getPath('documents'),
-      });
-      if (r.canceled || !r.filePaths[0]) return settings.get();
-      dir = r.filePaths[0];
-    }
-    const next = settings.set({ importInbox: dir });
-    inbox.setDir(dir);
-    return next;
+  ipcMain.handle(IPC.bluetoothGet, () => bluetooth.status());
+  ipcMain.on(IPC.bluetoothProgress, (_e, text: unknown, fraction: unknown) => {
+    if (typeof text === 'string') bluetooth.progress(text.slice(0, 200), typeof fraction === 'number' && fraction >= 0 && fraction <= 1 ? fraction : undefined);
   });
+  bluetooth.onChange((s) => win?.webContents.send(IPC.bluetoothStatus, s));
   ipcMain.handle(IPC.search, (_e, q: unknown) => search.search(typeof q === 'string' ? q.slice(0, 500) : '', settings.get().textSource));
   ipcMain.handle(IPC.revealFile, (_e, p: unknown) => {
     // Only reveal files this app exported (no arbitrary path probing from the UI).
@@ -396,7 +388,7 @@ app.whenReady().then(() => {
   registerIpc();
   createWindow();
   devices.start();
-  inbox.setDir(settings.get().importInbox);
+  if (!AUDIT_FILE || process.env.MSYNC_AUDIT_BLUETOOTH) bluetooth.start();
   if (!AUDIT_FILE || process.env.MSYNC_AUDIT_USB) usbStorage.start();
   if (settings.get().ocrAuto && (!AUDIT_FILE || process.env.MSYNC_AUDIT_OCR)) setTimeout(() => ocr.enqueue(null, null), AUDIT_FILE ? 500 : 4000);
   // Agent/test hook: start a sync automatically once the device is seen.

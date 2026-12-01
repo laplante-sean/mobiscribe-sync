@@ -1,18 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  MobiScribe Sync companion. Deliberately requests NO permissions: no INTERNET, no storage, no Bluetooth.
-  - Reading nNote's backup folder: the user grants access once with Android's folder picker (Storage Access Framework).
-  - Sending: the bundle is handed to Android's built-in Bluetooth sharing through a share intent.
+  MobiScribe Sync companion. Sends nNote's backup files to MobiScribe Sync on the computer over Bluetooth LE.
+  - Reading nNote's backup folder: the user grants access once with Android's folder picker (Storage Access Framework),
+    so no storage permission.
+  - Sending: Bluetooth permissions only ("Nearby devices" on Android 12+, asked for when Bluetooth sync is started).
+    No pairing; the computer app connects and pulls.
+  No INTERNET permission: the app can't reach any network.
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Android 11+ package visibility: lets us find the system Bluetooth share target (not a permission). -->
-    <queries>
-        <intent>
-            <action android:name="android.intent.action.SEND" />
-            <data android:mimeType="*/*" />
-        </intent>
-    </queries>
+    <!-- Android 8-11: install-time Bluetooth permissions. -->
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
+    <!-- Android 12+: "Nearby devices". Advertise so the computer finds the tablet; connect to send to it. -->
+    <uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+
+    <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
 
     <application
         android:allowBackup="false"
@@ -29,12 +33,5 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-
-        <!-- Serves the bundle we just built to the Bluetooth app (read-only, temporary grant). -->
-        <provider
-            android:name=".BundleProvider"
-            android:authorities="local.mobiscribe.sync.companion.bundles"
-            android:exported="false"
-            android:grantUriPermissions="true" />
     </application>
 </manifest>

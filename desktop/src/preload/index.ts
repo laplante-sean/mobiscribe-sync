@@ -1,6 +1,6 @@
 // Sandboxed preload: the only bridge between the UI and Node/Electron. Expose narrow, typed calls.
 import { contextBridge, ipcRenderer } from 'electron';
-import { IPC, type MsyncApi, type DeviceStatus, type NetAuditSnapshot, type SyncProgress, type ExportProgress, type OcrStatus, type UsbStorageStatus, type LogEntry } from '../shared/types';
+import { IPC, type MsyncApi, type DeviceStatus, type NetAuditSnapshot, type SyncProgress, type ExportProgress, type OcrStatus, type UsbStorageStatus, type LogEntry, type BluetoothStatus } from '../shared/types';
 
 function subscribe<T>(channel: string, cb: (v: T) => void): () => void {
   const h = (_e: Electron.IpcRendererEvent, v: T): void => cb(v);
@@ -35,7 +35,10 @@ const api: MsyncApi = {
   onOcrPage: (cb) => subscribe<{ notebookUuid: string; pageUuid: string }>(IPC.ocrPage, cb),
   search: (q) => ipcRenderer.invoke(IPC.search, q),
   importNotes: (kind) => ipcRenderer.invoke(IPC.importPick, kind),
-  setImportInbox: (choose) => ipcRenderer.invoke(IPC.importInbox, choose),
+  getBluetooth: () => ipcRenderer.invoke(IPC.bluetoothGet),
+  onBluetooth: (cb) => subscribe<BluetoothStatus>(IPC.bluetoothStatus, cb),
+  bluetoothProgress: (text, fraction) =>
+    ipcRenderer.send(IPC.bluetoothProgress, typeof text === 'string' ? text.slice(0, 200) : '', typeof fraction === 'number' ? fraction : undefined),
   getUsbStorage: () => ipcRenderer.invoke(IPC.usbGet),
   onUsbStorage: (cb) => subscribe<UsbStorageStatus>(IPC.usbStatus, cb),
   importUsbStorage: (id) => ipcRenderer.invoke(IPC.usbImport, id),

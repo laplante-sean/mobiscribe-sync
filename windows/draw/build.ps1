@@ -47,9 +47,14 @@ namespace MobiScribeDraw
 
 $exe = Join-Path $Out 'MobiScribe-Draw.exe'
 $sources = @(Get-ChildItem (Join-Path $here 'src') -Filter *.cs | ForEach-Object { $_.FullName }) + (Join-Path $obj 'BuildInfo.cs')
+# Bluetooth LE comes from Windows' own WinRT metadata (part of Windows 10/11), plus two .NET Framework facades.
+$fw = Split-Path -Parent $csc
+$winmd = Join-Path $env:WINDIR 'System32\WinMetadata'
+$winrt = @('Windows.Devices', 'Windows.Foundation', 'Windows.Security', 'Windows.Storage') | ForEach-Object { "/r:$(Join-Path $winmd "$_.winmd")" }
+$winrt += "/r:$(Join-Path $fw 'System.Runtime.dll')", "/r:$(Join-Path $fw 'System.Runtime.InteropServices.WindowsRuntime.dll')"
 & $csc /nologo /target:winexe /platform:x64 /optimize+ /warnaserror+ /utf8output `
     "/out:$exe" "/win32icon:$(Join-Path $here 'draw.ico')" "/win32manifest:$(Join-Path $here 'app.manifest')" `
-    /r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll `
+    /r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll @winrt `
     @resource @sources
 if ($LASTEXITCODE -ne 0) { throw "csc failed ($LASTEXITCODE)" }
 

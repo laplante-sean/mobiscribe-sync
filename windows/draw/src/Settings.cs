@@ -9,6 +9,7 @@ namespace MobiScribeDraw
 {
     public sealed class Settings
     {
+        public string Connection = "usb";      // usb | bluetooth
         public string Display = "";            // Screen.DeviceName, or "*" for all displays; "" = primary
         public string Orientation = "landscape";
         public bool KeepProportions = true;
@@ -35,6 +36,7 @@ namespace MobiScribeDraw
                     if (i > 0) kv[line.Substring(0, i).Trim()] = line.Substring(i + 1).Trim();
                 }
                 string v;
+                if (kv.TryGetValue("connection", out v) && (v == "usb" || v == "bluetooth")) s.Connection = v;
                 if (kv.TryGetValue("display", out v)) s.Display = v;
                 if (kv.TryGetValue("orientation", out v) && Array.IndexOf(Orientations, v) >= 0) s.Orientation = v;
                 if (kv.TryGetValue("keepProportions", out v)) s.KeepProportions = v != "false";
@@ -56,6 +58,7 @@ namespace MobiScribeDraw
                 Directory.CreateDirectory(Path.GetDirectoryName(File_));
                 File.WriteAllLines(File_, new[]
                 {
+                    "connection=" + Connection,
                     "display=" + Display,
                     "orientation=" + Orientation,
                     "keepProportions=" + (KeepProportions ? "true" : "false"),

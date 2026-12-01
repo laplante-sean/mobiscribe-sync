@@ -103,7 +103,7 @@ export function openLibraryDb(file: string): DatabaseSync {
   // Additive migrations (old libraries keep working).
   const cols = (db.prepare('PRAGMA table_info(sync_runs)').all() as { name: string }[]).map((c) => c.name);
   if (!cols.includes('source')) db.exec("ALTER TABLE sync_runs ADD COLUMN source TEXT NOT NULL DEFAULT 'usb'");
-  // Files already imported from the Bluetooth inbox (name|size|mtime), so a watched folder isn't re-imported.
+  // Backups already imported (USB storage: name|size|mtime), so a watched source isn't re-imported.
   db.exec('CREATE TABLE IF NOT EXISTS imports (key TEXT PRIMARY KEY, imported_at INTEGER NOT NULL)');
   const row = db.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get() as { value: string } | undefined;
   if (!row) db.prepare("INSERT INTO meta(key, value) VALUES ('schema_version', ?)").run(String(SCHEMA_VERSION));

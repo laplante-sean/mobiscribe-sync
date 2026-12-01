@@ -47,7 +47,7 @@ export interface Settings {
   theme: ThemeSetting;
   textSource: TextSource; // default tab in the viewer, default for search ranking/exports
   ocrAuto: boolean; // recognize new/changed pages automatically after sync
-  importInbox: string | null; // folder watched for notebooks received over Bluetooth (null = off)
+  bluetoothAuto: boolean; // look for the tablet app over Bluetooth while open, and import what it sends
   usbStorageAuto: boolean; // import new nNote backups automatically when the tablet/SD card shows up as USB storage
   exportDir: string | null; // last folder used for exports
   exportPrefs: ExportPrefs;
@@ -171,6 +171,25 @@ export interface PageSummary {
 }
 
 /** Tablet / SD card visible as USB storage with nNote backups (no adb). */
+/** Bluetooth sync (the tablet app's "Start Bluetooth sync" screen), for the Import dialog. */
+export interface BluetoothStatus {
+  state: 'off' | 'looking' | 'receiving' | 'unavailable';
+  text: string;
+  last?: number; // when the last transfer finished (ms)
+  fraction?: number; // 0..1 while receiving
+}
+
+/** What the page's Web Bluetooth pull returns to the main process (src/renderer/src/bluetooth.ts). */
+export interface BluetoothPullResult {
+  status: 'none' | 'nothing' | 'received' | 'failed' | 'unavailable';
+  tablet?: string;
+  name?: string;
+  notebooks?: number;
+  data?: Uint8Array;
+  seconds?: number;
+  error?: string;
+}
+
 export interface UsbStorageStatus {
   auto: boolean;
   error: string | null;
@@ -382,8 +401,10 @@ export interface MsyncApi {
   onUsbStorage(cb: (s: UsbStorageStatus) => void): () => void;
   /** Import a detected USB-storage source now (null = all). */
   importUsbStorage(id: string | null): Promise<number>;
-  /** Choose (or clear, with null) the Bluetooth inbox folder. */
-  setImportInbox(choose: boolean): Promise<Settings>;
+  getBluetooth(): Promise<BluetoothStatus>;
+  onBluetooth(cb: (s: BluetoothStatus) => void): () => void;
+  /** Page -> main: progress text while a Bluetooth transfer runs. */
+  bluetoothProgress(text: string, fraction?: number): void;
   onLibraryChanged(cb: () => void): () => void;
   startSync(): Promise<boolean>;
   cancelSync(): Promise<void>;
@@ -424,7 +445,9 @@ export const IPC = {
   ocrPage: 'ocr:page', // main -> renderer event: a page's text changed
   search: 'search:query',
   importPick: 'import:pick',
-  importInbox: 'import:inbox',
+  bluetoothGet: 'bluetooth:get',
+  bluetoothStatus: 'bluetooth:status', // main -> renderer event
+  bluetoothProgress: 'bluetooth:progress', // renderer -> main
   usbGet: 'usb:get',
   usbStatus: 'usb:status', // main -> renderer event
   usbImport: 'usb:import',

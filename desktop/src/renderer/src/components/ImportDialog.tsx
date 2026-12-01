@@ -1,13 +1,18 @@
 import { useEffect, useState } from 'react';
-import type { Settings } from '../../../shared/types';
+import type { BluetoothStatus, Settings } from '../../../shared/types';
 import { fmtDate, useUsbStorage } from '../useMsync';
 
-/** Import notebooks that don't come over USB: SD card, Bluetooth (companion app), or any .note files. */
+/** Import notebooks that don't come over USB: USB storage, SD card, Bluetooth (tablet app), or any .note files. */
 export function ImportDialog({ onClose }: { onClose: () => void }): React.JSX.Element {
   const [settings, setSettings] = useState<Settings | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const usb = useUsbStorage();
+  const [bt, setBt] = useState<BluetoothStatus | null>(null);
+  useEffect(() => {
+    void window.msync.getBluetooth().then(setBt);
+    return window.msync.onBluetooth(setBt);
+  }, []);
 
   useEffect(() => {
     void window.msync.getSettings().then(setSettings);
@@ -46,7 +51,7 @@ export function ImportDialog({ onClose }: { onClose: () => void }): React.JSX.El
         <section className="import-option" data-testid="usb-storage">
           <h3>From the tablet over USB (no developer mode)</h3>
           <p className="small">
-            Plug the tablet in (choose <b>File transfer</b> on the tablet if it asks), then in nNote tap <b>Notes → ☰ → Backup all → OK</b>
+            Plug the tablet in (choose <b>File transfer</b> on the tablet if it asks), then in nNote tap <b>Notes → ☰ → Backup all → OK</b>{' '}
             (with <b>Internal memory</b> selected). New backups are found and imported automatically.
           </p>
           {usb && usb.sources.length > 0 ? (
@@ -104,30 +109,28 @@ export function ImportDialog({ onClose }: { onClose: () => void }): React.JSX.El
         <section className="import-option">
           <h3>From files</h3>
           <p className="small">
-            <code>.note</code> files, or a <code>.msync</code> bundle sent from the MobiScribe Sync tablet app over Bluetooth.
+            <code>.note</code> files, or a <code>.msync</code> bundle made by the MobiScribe Sync tablet app.
           </p>
           <button className="secondary" disabled={busy} onClick={() => void run('files')}>
             Choose files…
           </button>
         </section>
 
-        <section className="import-option">
-          <h3>Bluetooth inbox</h3>
+        <section className="import-option" data-testid="bluetooth">
+          <h3>From the tablet over Bluetooth</h3>
           <p className="small">
-            Pick the folder where this computer saves files received over Bluetooth. New notebooks that arrive there are imported
-            automatically while the app is open.
+            Install the <b>MobiScribe Sync</b> tablet app. In nNote tap <b>Notes → ☰ → Backup all → OK</b>, then open the tablet app and
+            tap <b>Start Bluetooth sync</b>. This app finds the tablet, takes the notebooks and imports them. No pairing, nothing to do here.
           </p>
-          <div className="row inbox-row">
-            <code className="inbox-path">{settings?.importInbox ?? 'Off'}</code>
-            <button className="secondary small-btn" onClick={() => void window.msync.setImportInbox(true).then(setSettings)}>
-              {settings?.importInbox ? 'Change…' : 'Choose folder…'}
-            </button>
-            {settings?.importInbox && (
-              <button className="link small" onClick={() => void window.msync.setImportInbox(false).then(setSettings)}>
-                Turn off
-              </button>
-            )}
-          </div>
+          {bt && <p className={`small ${bt.state === 'unavailable' ? 'warn-text' : 'muted'}`}>{bt.state === 'receiving' && <span className="spinner" aria-hidden />} {bt.text}</p>}
+          <label className="check small">
+            <input
+              type="checkbox"
+              checked={settings?.bluetoothAuto ?? true}
+              onChange={(e) => void window.msync.setSettings({ bluetoothAuto: e.target.checked }).then(setSettings)}
+            />
+            Look for the tablet over Bluetooth while this app is open
+          </label>
         </section>
 
         {busy && <p className="small busy-line"><span className="spinner" aria-hidden /> Importing…</p>}

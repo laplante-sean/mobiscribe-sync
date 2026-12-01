@@ -19,13 +19,13 @@ namespace MobiScribeDraw
 
         readonly Settings settings = Settings.Load();
         readonly Label status = new Label();
-        readonly ComboBox display = Combo(), orientation = Combo(), areaMode = Combo(), pressure = Combo();
+        readonly ComboBox connection = Combo(), display = Combo(), orientation = Combo(), areaMode = Combo(), pressure = Combo();
         readonly Button startStop = new Button();
         readonly TextBox logBox = new TextBox();
         readonly NotifyIcon tray = new NotifyIcon();
         readonly System.Windows.Forms.Timer poll = new System.Windows.Forms.Timer();
         Adb adb;
-        Session session;
+        IPenSession session;
         bool busy, checking;
 
         static ComboBox Combo()
@@ -62,6 +62,7 @@ namespace MobiScribeDraw
             t.SetColumnSpan(status, 2);
 
             int row = 1;
+            Row(t, "Connection", connection, ref row);
             Heading(t, "Where the pen draws", ref row);
             Row(t, "Computer screen", display, ref row);
             Row(t, "Hold the tablet", orientation, ref row);
@@ -101,8 +102,9 @@ namespace MobiScribeDraw
             AutoSizeMode = AutoSizeMode.GrowAndShrink;
 
             Fill();
-            foreach (ComboBox c in new[] { display, orientation, areaMode, pressure })
+            foreach (ComboBox c in new[] { connection, display, orientation, areaMode, pressure })
                 c.SelectedIndexChanged += delegate { SaveChoices(); };
+            connection.SelectedIndexChanged += delegate { CheckTablet(); };
 
             tray.Icon = Icon ?? SystemIcons.Application;
             tray.Text = "MobiScribe Draw";
@@ -174,8 +176,14 @@ namespace MobiScribeDraw
                 + (s.Bounds.Height > s.Bounds.Width ? ", portrait" : "");
         }
 
+        bool Bluetooth { get { return Value(connection) == "bluetooth"; } }
+
         void Fill()
         {
+            connection.Items.Add(new Choice("usb", "USB cable"));
+            connection.Items.Add(new Choice("bluetooth", "Bluetooth"));
+            Select(connection, settings.Connection);
+
             List<Screen> screens = Screens();
             for (int i = 0; i < screens.Count; i++) display.Items.Add(new Choice(screens[i].DeviceName, ScreenText(screens[i], i)));
             if (screens.Count > 1) display.Items.Add(new Choice("*", "All displays"));
@@ -201,6 +209,7 @@ namespace MobiScribeDraw
 
         void SaveChoices()
         {
+            settings.Connection = Value(connection);
             settings.Display = Value(display);
             settings.Orientation = Value(orientation);
             settings.KeepProportions = Value(areaMode) != "stretch";
@@ -250,6 +259,13 @@ namespace MobiScribeDraw
         void CheckTablet()
         {
             if (busy || session != null || checking) return;
+            if (Bluetooth)
+            {
+                // No way to see the tablet before connecting: Start looks for it.
+                SetStatus("Bluetooth: on the tablet, open MobiScribe Draw and tap Start Bluetooth pen. Then press Start drawing here.");
+                startStop.Enabled = true;
+                return;
+            }
             checking = true;
             ThreadPool.QueueUserWorkItem(delegate
             {
@@ -283,7 +299,7 @@ namespace MobiScribeDraw
                 BeginInvoke(new Action(delegate
                 {
                     checking = false;
-                    if (session != null || busy) return;
+                    if (session != null || busy || Bluetooth) return;
                     SetStatus(text);
                     startStop.Enabled = ready;
                 }));
@@ -297,12 +313,13 @@ namespace MobiScribeDraw
             if (busy) return;
             if (session != null)
             {
-                Session running = session;
+                IPenSession running = session;
                 startStop.Enabled = false;
                 ThreadPool.QueueUserWorkItem(delegate { running.Stop(); }); // adb calls: keep the window responsive
                 return;
             }
-            if (adb == null || adb.Serial == null) { CheckTablet(); return; }
+            bool bt = Bluetooth;
+            if (!bt && (adb == null || adb.Serial == null)) { CheckTablet(); return; }
 
             SessionOptions o = new SessionOptions();
             string d = Value(display);
@@ -326,7 +343,9 @@ namespace MobiScribeDraw
             SetControls(false);
             startStop.Enabled = false;
             SetStatus("Starting…");
-            Session s = new Session(adb, o, Log);
+            IPenSession s = bt
+                ? (IPenSession)new BleSession(o, Log, msg => BeginInvoke(new Action(delegate { if (session != null) SetStatus(msg); })))
+                : new Session(adb, o, Log);
             s.Stopped += reason => BeginInvoke(new Action(delegate { OnStopped(reason); }));
             ThreadPool.QueueUserWorkItem(delegate
             {
@@ -346,7 +365,8 @@ namespace MobiScribeDraw
                     }
                     session = s;
                     startStop.Text = "Stop drawing";
-                    SetStatus("Drawing. The pen controls " + o.TargetLabel + ".");
+                    if (!bt) SetStatus("Drawing. The pen controls " + o.TargetLabel + ".");
+                    else if (status.Text == "Starting…") SetStatus("Looking for the tablet over Bluetooth…");
                 }));
             });
         }
@@ -365,7 +385,7 @@ namespace MobiScribeDraw
 
         void SetControls(bool on)
         {
-            foreach (ComboBox c in new[] { display, orientation, areaMode, pressure }) c.Enabled = on;
+            foreach (ComboBox c in new[] { connection, display, orientation, areaMode, pressure }) c.Enabled = on;
         }
 
         protected override void OnFormClosing(FormClosingEventArgs e)

@@ -2,10 +2,10 @@
 
 <img src="desktop/build/icon.png" width="96" alt="" />
 
-# MobiScribe Sync
+# MobiScribe Sync & Draw
 
-**Sync, read, search and export your MobiScribe handwritten notebooks on your computer, without the tablet ever
-joining Wi-Fi and without the app ever touching the network.**
+**Two free, offline Windows apps for the MobiScribe E-Ink tablet: get your handwritten notes onto your computer, and
+use the tablet as a pen tablet.**
 
 [![CI](https://github.com/laplante-sean/mobiscribe-sync/actions/workflows/ci.yml/badge.svg)](https://github.com/laplante-sean/mobiscribe-sync/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/laplante-sean/mobiscribe-sync?display_name=tag&sort=semver)](https://github.com/laplante-sean/mobiscribe-sync/releases/latest)
@@ -17,12 +17,20 @@ joining Wi-Fi and without the app ever touching the network.**
 
 </div>
 
+## BLUF
+
+| | What it does for you |
+|---|---|
+| **[MobiScribe Sync](#getting-started)** | Copies every nNote notebook to your computer: press **Sync** with the USB cable in, and you don't touch the tablet. Or use USB storage, Bluetooth or an SD card. Then read your notes, **search your handwriting**, export to PDF, PNG, Markdown or Word, or turn pages into GitHub, GitLab or Gitea issues. |
+| **[MobiScribe Draw](#mobiscribe-draw-use-the-tablet-as-a-pen-tablet)** | Turns the tablet into a **pressure-sensitive pen tablet**, like a small Wacom, for any Windows app: Paint, OneNote, Krita, Photoshop. It has pressure, tilt, an eraser and hover, over the USB cable or Bluetooth. |
+| **Private by design** | The tablet never needs Wi-Fi. The apps never touch the network: no cloud, no accounts, no telemetry. The tablet apps have no internet permission; their only permission is Bluetooth ("Nearby devices"), asked for when you first use Bluetooth. |
+| **Get it** | Download from the [latest release](https://github.com/laplante-sean/mobiscribe-sync/releases/latest). Each app is a separate download, so take only the one you want. |
+
+## MobiScribe Sync
+
 Plug the MobiScribe in with a USB cable and press **Sync**. Every nNote notebook is copied to your computer, and you don't
 need to tap anything on the tablet. Don't want developer mode? Sync as a plain **USB storage** device, over **Bluetooth**,
 or with an **SD card** ([four ways to sync](#2-pick-a-way-to-sync)).
-
-Also in this repository: **[MobiScribe Draw](#mobiscribe-draw-use-the-tablet-as-a-pen-tablet)**, a small separate app that
-turns the tablet into a pressure-sensitive pen tablet for Windows over the USB cable.
 
 | | |
 |---|---|
@@ -33,7 +41,7 @@ turns the tablet into a pressure-sensitive pen tablet for Windows over the USB c
 
 | | |
 |---|---|
-| **Sync** | [Four ways](#2-pick-a-way-to-sync): fully automatic over USB (adb), USB storage with no developer mode, Bluetooth, or SD card. New backups are imported automatically. |
+| **Sync** | [Four ways](#2-pick-a-way-to-sync): fully automatic over USB (adb), USB storage with no developer mode, Bluetooth (no pairing), or SD card. New backups are imported automatically. |
 | **Never lose a note** | Every sync is a full snapshot; unchanged files are stored once. Notebooks deleted on the tablet are kept. |
 | **Library** | Folders, covers, page grid, bookmarks, notemarks, and the tablet's trash. |
 | **Viewer** | Vector rendering from the pen data, zoom and pan, page backgrounds, layers, clickable links. Light and dark themes (follows your system). |
@@ -68,7 +76,9 @@ This isn't only a policy. It's enforced in independent layers and checked by aut
 **New issue** (below) is the one feature that involves another server, and it's a hand-off: the app opens the issue page
 in **your browser**, and the browser connects, not the app. You review the issue and press Submit yourself.
 
-The tablet companion app (for Bluetooth) requests **no Android permissions at all**, not even internet. CI checks that too.
+The tablet apps have **no internet permission**. Their only permission is Bluetooth ("Nearby devices"), requested the first
+time you use Bluetooth. CI checks that they ask for nothing else. Bluetooth is local radio between the tablet and your
+computer, not network access.
 
 ## Getting started
 
@@ -87,7 +97,7 @@ lists SHA-256 checksums. Your notes are stored in `%APPDATA%\MobiScribe Sync\lib
 | | Tablet setup | Each sync | Needs |
 |---|---|---|---|
 | **[1. USB, fully automatic](#1-usb-fully-automatic)** | Developer mode + USB debugging (once) | Plug in, press **Sync** | USB cable, `adb` |
-| **[2. Bluetooth](#2-bluetooth)** | Install the companion app, pair (once) | nNote **Backup all**, then **Send** in the app | Bluetooth on both |
+| **[2. Bluetooth](#2-bluetooth)** | Install the tablet app (once) | nNote **Backup all**, then **Start Bluetooth sync** in the tablet app | Bluetooth on both, no pairing |
 | **[3. SD card](#3-sd-card)** | Nothing | nNote **Backup all** to the card, put the card in the computer | A model with a card slot |
 | **[4. USB storage, no developer mode](#4-usb-storage-no-developer-mode)** | Nothing | Plug in, nNote **Backup all**; it's imported automatically | USB cable |
 
@@ -124,10 +134,11 @@ You can leave Wi-Fi off. USB debugging works over the cable only.
 
 ### 2. Bluetooth
 
-A small tablet app sends your backup with Android's built-in Bluetooth file sharing. MobiScribe Sync imports whatever
-arrives in its **Bluetooth inbox** folder. The tablet app requests no permissions at all.
+A small tablet app sends your notebooks to MobiScribe Sync over Bluetooth. There's **no pairing**, and nothing to do on
+the computer: while MobiScribe Sync is open, it finds the tablet, takes the notebooks and imports them. A bar under the
+top bar shows the transfer.
 
-<img src="docs/screenshots/import.png" width="640" alt="Import dialog: USB storage, SD card, files, and Bluetooth inbox" />
+<img src="docs/screenshots/import.png" width="640" alt="Import dialog: USB storage, SD card, files, and Bluetooth (looking for the tablet)" />
 
 **One-time setup**
 
@@ -136,19 +147,27 @@ arrives in its **Bluetooth inbox** folder. The tablet app requests no permission
    - with adb: `adb install MobiScribe-Sync-Companion-<version>.apk`, or
    - copy the APK to the tablet over USB (method 4's connection), open it in the tablet's file manager, and allow
      **Install unknown apps** when asked.
-2. **Pair** the tablet and computer: on the tablet, **Settings → Bluetooth**; on Windows, **Settings → Bluetooth & devices → Add device**.
-3. In MobiScribe Sync, **Import → Bluetooth inbox → Choose folder…** and pick the folder where Windows saves received files
-   (you choose it when receiving; your Documents folder is a good choice).
-4. Open the companion app on the tablet, tap **Choose nNote folder**, and select the **nNote** folder.
+2. Open the tablet app, tap **Choose nNote folder**, and select the **nNote** folder.
+3. **Don't pair** the tablet with the computer in either one's Bluetooth settings. A paired tablet can't be reached
+   this way; MobiScribe Sync finds it on its own. On the computer, Bluetooth only has to be on.
 
 **Each time**
 
 1. In **nNote**, tap **Notes** → **☰** (top right) → **Backup all** → **OK** (with **Internal memory** selected).
-2. On Windows: **Settings → Bluetooth & devices → Send or receive files via Bluetooth → Receive files**.
-3. On the tablet: open **MobiScribe Sync** and tap **Send to computer via Bluetooth**, then pick your computer.
-4. When Windows asks where to save, choose your **Bluetooth inbox** folder. MobiScribe Sync imports the notebooks automatically.
+2. In the tablet app, tap **Start Bluetooth sync**. The first time, allow **Nearby devices** (and let it turn Bluetooth
+   on). Keep the screen open until it says **Done**.
+3. On the computer, just have **MobiScribe Sync** open. It looks for the tablet every few seconds, then receives and
+   imports the notebooks. A bar under the top bar shows the progress.
 
-By default the companion app sends only notebooks that changed since the last send.
+By default only notebooks that changed since the last sync are sent. Bluetooth on the tablet is slow (about 30 KB/s), so
+a day's changes take seconds to a minute, while a first sync of a full tablet can take ten minutes or more. A dropped link
+resumes where it stopped. For big syncs, USB is much faster. To turn Bluetooth sync off on the computer: **Import →
+From the tablet over Bluetooth**.
+
+**Used the earlier Bluetooth method** (Windows' **Send or receive files via Bluetooth**)? That's gone, and so is the
+Bluetooth inbox folder. Update the tablet app, then remove the pairing on both sides: on Windows, **Settings →
+Bluetooth & devices → WAVE → Remove device**; on the tablet, **Settings → Bluetooth → ⚙ next to your computer →
+Forget**. Received `.msync` files you still have can be imported with **Import → From files**.
 
 ### 3. SD card
 
@@ -219,7 +238,8 @@ It reads the pen about 320 times a second.
 **Needs:**
 - Windows 10 (version 1809 or later) or Windows 11.
 - `adb`.
-- USB debugging turned on, set up the same way as [USB sync](#1-usb-fully-automatic).
+- Over USB: `adb`, and USB debugging turned on, set up the same way as [USB sync](#1-usb-fully-automatic).
+- Over Bluetooth: Bluetooth on the computer; no `adb`, no USB debugging and no pairing.
 
 Like MobiScribe Sync, it never uses the network.
 
@@ -229,7 +249,13 @@ Like MobiScribe Sync, it never uses the network.
 2. Plug in the tablet and click **Start drawing**. The first time, it installs a small drawing-screen app on the tablet
    by itself. The tablet then shows a blank drawing screen that ignores your pen and fingers, so nothing on the tablet
    reacts while you draw.
-3. Draw. **Stop drawing** (or **Back** on the tablet) ends it. The app keeps running in the tray.
+3. Draw. **Stop drawing** ends it, or tap **Stop** on the tablet with your finger. The app keeps running in the tray.
+
+**Over Bluetooth:** install `MobiScribe-Draw-<version>.apk` on the tablet once, the same way as the Sync tablet app above
+(over USB, the Windows app installs it by itself). On the tablet, open **MobiScribe Draw** and tap **Start Bluetooth pen**.
+In the Windows app, set **Connection** to **Bluetooth** and click **Start drawing**. It finds the tablet, and reconnects
+by itself if the link drops. Don't pair the tablet in Windows' Bluetooth settings: a paired tablet can't be reached
+(see below). On Windows 11 the pen runs at about 390 updates a second; Windows 10 keeps a slower link.
 
 Settings:
 
@@ -244,10 +270,15 @@ How it works:
 
 - The Windows app reads the pen's raw digitizer events over `adb` and hands them to Windows as a pen, through Windows'
   pen-injection API.
-- The tablet app requests **no Android permissions**. It never sees the pen data; it only keeps the screen awake and
-  blank.
+- Over Bluetooth, the tablet app reads the pen itself and sends each sample to the Windows app over a small Bluetooth LE
+  service, which injects it the same way.
+- The tablet app has no internet permission. Over USB it never sees the pen data; it only keeps the screen awake and
+  blank. Bluetooth needs the **Nearby devices** permission, asked for when you first start the Bluetooth pen.
+- The buttons on the tablet's drawing screen respond to your finger only, so the pen can't press them by accident.
 - The tablet's pen has only a tip and an eraser end, so there are no side-button settings.
-- Bluetooth isn't supported yet.
+- Why not a standard Bluetooth pen that needs no app on the computer? We tried it. Windows paired, but once paired it
+  could never reconnect to this tablet, and it listed the tablet as an audio device. Unpaired connections always work, so
+  the Windows app does the connecting.
 
 ## Development
 

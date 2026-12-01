@@ -4,7 +4,7 @@ import type { ExportPrefs, IssueDestination, Settings, ThemeSetting } from '../s
 import { cleanDestination } from '../shared/issue';
 
 export const DEFAULT_EXPORT: ExportPrefs = { format: 'pdf', paper: 'tablet', background: true, scale: 2, searchable: true, includeImages: true };
-const DEFAULTS: Settings = { adbPath: null, theme: 'auto', textSource: 'device', ocrAuto: true, importInbox: null, usbStorageAuto: true, exportDir: null, exportPrefs: DEFAULT_EXPORT, issueDestinations: [], issueFolders: {} };
+const DEFAULTS: Settings = { adbPath: null, theme: 'auto', textSource: 'device', ocrAuto: true, bluetoothAuto: true, usbStorageAuto: true, exportDir: null, exportPrefs: DEFAULT_EXPORT, issueDestinations: [], issueFolders: {} };
 const THEMES: ThemeSetting[] = ['auto', 'light', 'dark'];
 
 export class SettingsStore {
@@ -21,7 +21,8 @@ export class SettingsStore {
     this.data.exportPrefs = sanitizeExportPrefs(this.data.exportPrefs);
     if (this.data.textSource !== 'device' && this.data.textSource !== 'app') this.data.textSource = 'device';
     if (typeof this.data.ocrAuto !== 'boolean') this.data.ocrAuto = true;
-    if (typeof this.data.importInbox !== 'string') this.data.importInbox = null;
+    if (typeof this.data.bluetoothAuto !== 'boolean') this.data.bluetoothAuto = true;
+    delete (this.data as unknown as Record<string, unknown>).importInbox; // the old Bluetooth inbox folder (removed)
     if (typeof this.data.usbStorageAuto !== 'boolean') this.data.usbStorageAuto = true;
     this.data.issueDestinations = sanitizeDestinations(this.data.issueDestinations);
     this.data.issueFolders = sanitizeIssueFolders(this.data.issueFolders, this.data.issueDestinations);

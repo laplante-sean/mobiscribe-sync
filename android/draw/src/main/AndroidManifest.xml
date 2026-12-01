@@ -1,11 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  MobiScribe-Draw: turns the tablet into a pen tablet for a computer over USB.
-  Deliberately requests NO permissions. This app never reads or sends the pen data itself: it only shows a blank surface
-  that takes the pen (so it doesn't tap whatever else is on screen) and keeps the screen awake. The computer app reads the
-  pen over the USB debugging connection (adb), which needs no permission here.
+  MobiScribe-Draw: turns the tablet into a pen tablet for a computer.
+  - Over USB the app needs no permission: the computer reads the pen over the USB debugging connection (adb), and this
+    app only shows a blank surface that takes the pen and keeps the screen awake.
+  - Over Bluetooth the app reads the pen itself and sends it to the computer app over a Bluetooth LE service (no pairing).
+    That needs Bluetooth permissions only ("Nearby devices" on Android 12+, asked for when the Bluetooth pen is started).
+  No internet permission: the app can't reach any network.
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Android 8-11: install-time Bluetooth permissions. -->
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
+    <!-- Android 12+: "Nearby devices", asked for at runtime. Advertise so the computer finds the tablet; connect to talk to it. -->
+    <uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+
+    <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
 
     <application
         android:allowBackup="false"
@@ -13,17 +24,23 @@
         android:label="@string/app_name"
         android:theme="@android:style/Theme.Material.Light.NoActionBar.Fullscreen">
 
+        <activity
+            android:name=".HomeActivity"
+            android:exported="true"
+            android:theme="@android:style/Theme.Material.Light.NoActionBar"
+            android:screenOrientation="unspecified">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
         <!-- Exported so the computer app can start it with `am start` (with the area/orientation extras). -->
         <activity
             android:name=".SurfaceActivity"
             android:exported="true"
             android:launchMode="singleTask"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize"
-            android:screenOrientation="landscape">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity>
+            android:screenOrientation="landscape" />
     </application>
 </manifest>

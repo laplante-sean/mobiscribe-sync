@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { AppInfo, DeviceStatus, NotebookSummary, OcrStatus, SearchHit, SearchResults } from '../../shared/types';
-import { fmtAgo, useDeviceStatus, useLibrary, useSyncProgress, useUsbStorage } from './useMsync';
+import { fmtAgo, useDeviceStatus, useLibrary, useSyncProgress, useUsbStorage, useBluetooth } from './useMsync';
 import { TopBar } from './components/TopBar';
 import { SyncBar } from './components/SyncBar';
 import { filterNotebooks, NotebookGrid, Sidebar, type FolderFilter } from './components/LibraryView';
@@ -14,6 +14,7 @@ export function App(): React.JSX.Element {
   const device = useDeviceStatus();
   const progress = useSyncProgress();
   const usb = useUsbStorage();
+  const bluetooth = useBluetooth();
   const [lib] = useLibrary();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [drawer, setDrawer] = useState<DrawerTab | null>(null);
@@ -86,7 +87,7 @@ export function App(): React.JSX.Element {
         onSearchFocus={() => query.trim() && setShowResults(true)}
         canSearch={hasNotebooks}
       />
-      <SyncBar progress={progress} />
+      <SyncBar progress={progress} bluetooth={bluetooth} />
       <div className={`body ${hasNotebooks ? 'with-sidebar' : ''}`}>
         {hasNotebooks && lib && (
           <Sidebar

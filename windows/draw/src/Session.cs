@@ -18,7 +18,15 @@ namespace MobiScribeDraw
         public double PressureGamma;    // 1 = linear; < 1 softer
     }
 
-    public sealed class Session : IDisposable
+    /// <summary>A running pen session: USB (<see cref="Session"/>) or Bluetooth (<see cref="BleSession"/>).</summary>
+    public interface IPenSession : IDisposable
+    {
+        void Start();
+        void Stop();
+        event Action<string> Stopped; // reason (null when stopped by the user)
+    }
+
+    public sealed class Session : IPenSession
     {
         public const string Package = "local.mobiscribe.draw";
         const string Activity = Package + "/.SurfaceActivity";

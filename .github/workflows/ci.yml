@@ -66,14 +66,17 @@ jobs:
           gradle-version: '8.7'
       - name: Build APKs
         run: gradle -p android assembleRelease
-      - name: Verify neither app requests permissions
+      # Bluetooth is the only permission either tablet app may have (no INTERNET, no storage, no location).
+      - name: Verify the apps request nothing but Bluetooth
         run: |
           aapt=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
+          allowed='^android\.permission\.(BLUETOOTH|BLUETOOTH_ADMIN|BLUETOOTH_ADVERTISE|BLUETOOTH_CONNECT)$'
           for apk in android/sync-companion/build/outputs/apk/release/sync-companion-release.apk \
                      android/draw/build/outputs/apk/release/draw-release.apk; do
-            perms=$("$aapt" dump permissions "$apk" | grep -i 'uses-permission' || true)
-            echo "$apk: ${perms:-no permissions}"
-            if [ -n "$perms" ]; then echo "$apk must not request permissions"; exit 1; fi
+            perms=$("$aapt" dump permissions "$apk" | sed -n "s/^uses-permission: name='\([^']*\)'.*/\1/p")
+            echo "$apk:"; echo "${perms:-  (none)}" | sed 's/^/  /'
+            bad=$(echo "$perms" | grep -v -E "$allowed" | grep . || true)
+            if [ -n "$bad" ]; then echo "$apk requests a permission it must not have: $bad"; exit 1; fi
           done
       - uses: actions/upload-artifact@v4
         with:
